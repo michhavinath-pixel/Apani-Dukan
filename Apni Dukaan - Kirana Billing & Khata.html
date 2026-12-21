@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#047857" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Apni Dukaan" />
+  <title>Apni Dukaan - Kirana Billing &amp; Khata</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23059669'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='58'>🏪</text></svg>" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+</head>
+<body class="bg-slate-100 antialiased">
+  <div id="root"></div>
+  <script type="text/babel">
+const { useState, useEffect } = React;
+
+const DEFAULT_SHOP = {
+  name: "Apni Dukaan - Chanda Nagar",
+  subtitle: "Ramesh Kirana Store, Chanda Nagar",
+  phone: "",
+};
+
+// name, hindi, price, cost, stock, unit, icon, category
+const SEED = [
+  ["Rice","Chawal",60,52,100,"kg","🍚","Anaaj"],["Dal","Dal",120,105,50,"kg","🫘","Anaaj"],
+  ["Sugar","Cheeni",45,38,80,"kg","🍬","Ration"],["Oil","Tel",180,165,30,"litre","🛢️","Ration"],
+  ["Flour","Atta",50,42,60,"kg","🌾","Anaaj"],["Biscuit","Biscuit",20,16,100,"packet","🍪","Snacks"],
+  ["Milk","Doodh",30,26,40,"litre","🥛","Dairy"],["Tea","Chai Patti",250,220,20,"kg","🍵","Ration"],
+  ["Salt","Namak",25,20,90,"kg","🧂","Masala"],["Soap","Sabun",45,35,70,"piece","🧼","Ghar"],
+  ["Shampoo","Shampoo",99,80,50,"piece","🧴","Ghar"],["Turmeric","Haldi",300,260,25,"kg","🟡","Masala"],
+  ["Chilli","Mirchi",400,350,15,"kg","🌶️","Masala"],["Maggi","Maggi",14,11,200,"packet","🍜","Snacks"],
+  ["Cold Drink","Cold Drink",40,32,60,"piece","🥤","Drinks"],["Potato","Aloo",30,22,80,"kg","🥔","Sabzi"],
+  ["Onion","Pyaaz",40,30,70,"kg","🧅","Sabzi"],["Egg","Anda",8,6,120,"piece","🥚","Dairy"],
+  ["Bread","Bread",30,24,40,"packet","🍞","Dairy"],["Detergent","Detergent",120,100,35,"packet","🧺","Ghar"],
+].map(([name,name_hindi,price,costPrice,stock,unit,icon,category],i) => ({ id:i+1,name,name_hindi,price,costPrice,stock,unit,icon,category }));
+
+const EMPTY = { items: SEED, sales: [], sale_items: [], customers: [], deadStock: [] };
+const load = () => Object.fromEntries(Object.entries(EMPTY).map(([k, v]) => {
+  try { return [k, JSON.parse(localStorage.getItem("ds_" + k)) || v]; } catch { return [k, v]; }
+}));
+const loadShop = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("ds_shop"));
+    return saved && typeof saved === "object" ? { ...DEFAULT_SHOP, ...saved } : DEFAULT_SHOP;
+  } catch {
+    return DEFAULT_SHOP;
+  }
+};
+const round = n => Math.round(n * 100) / 100;
+const rs = n => "₹" + round(n).toLocaleString("en-IN");
+const day = d => new Date(d).toLocaleDateString("en-CA");
+const fromDay = s => {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d, 12, 0, 0);
+};
+const shiftDay = (base, n) => {
+  const d = typeof base === "string" ? fromDay(base) : new Date(base);
+  d.setDate(d.getDate() + n);
+  return day(d);
+};
+const nice = d => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? fromDay(d) : new Date(d))
+  .toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const qtyText = l => l.qty + (l.unit === "kg" ? "kg" : l.unit === "litre" ? "L" : "");
+
+const daysAgo = d => Math.round((fromDay(day(new Date())) - fromDay(day(d))) / 864e5);
+// Average days between two visits (several bills on one day count as one visit)
+const visitGap = sales => {
+  const d = [...new Set(sales.map(x => day(x.date)))].sort();
+  return d.length > 1 ? Math.round((fromDay(d[d.length - 1]) - fromDay(d[0])) / 864e5 / (d.length - 1)) : null;
+};
+
+const DATE_PRESETS = [
+  ["today", "Aaj"],
+  ["yesterday", "Kal (Bita)"],
+  ["tomorrow", "Kal (Aane)"],
+  ["week", "Is Hafte"],
+  ["month", "Is Mahine"],
+  ["custom", "Custom Date"],
+];
+
+const SALE_FILTERS = [
+  ["all", "Total Sale"],
+  ["udhaar", "Udhaar Sale"],
+  ["paid", "Cash / UPI"],
+];
+
+function getDateRange(preset, customFrom, customTo) {
+  const now = new Date();
+  const todayStr = day(now);
+  if (preset === "today") return [todayStr, todayStr];
+  if (preset === "yesterday") { const y = shiftDay(todayStr, -1); return [y, y]; }
+  if (preset === "tomorrow") { const t = shiftDay(todayStr, 1); return [t, t]; }
+  if (preset === "week") {
+    const dow = (now.getDay() + 6) % 7;
+    return [shiftDay(todayStr, -dow), shiftDay(todayStr, 6 - dow)];
+  }
+  if (preset === "month") {
+    const start = day(new Date(now.getFullYear(), now.getMonth(), 1));
+    const end = day(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    return [start, end];
+  }
+  const f = customFrom || todayStr;
+  const t = customTo || f;
+  return f <= t ? [f, t] : [t, f];
+}
+
+const box = "bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5";
+const field = "w-full min-h-[50px] rounded-xl border-2 border-slate-200 focus:border-emerald-500 focus:outline-none bg-slate-50/70 focus:bg-white px-3.5 text-base font-medium transition-colors";
+const btn = "min-h-[50px] rounded-xl font-bold text-base px-3.5 active:scale-[0.98] transition-all cursor-pointer";
+const chip = "min-h-[42px] rounded-xl font-bold text-xs px-2 active:scale-[0.97] transition-all cursor-pointer";
+const green = btn + " bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20 hover:brightness-105";
+const orange = btn + " bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/20 hover:brightness-105";
+
+const qrIcon = (
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="inline w-5 h-5 mr-1 align-text-bottom">
+    <path d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z" />
+  </svg>
+);
+
+function App() {
+  const [db, setDb] = useState(load);
+  const [shop, setShop] = useState(loadShop);
+  const [tab, setTab] = useState("home");
+  const [cart, setCart] = useState([]);
+  const [cust, setCust] = useState({ name: "", mobile: "" });
+  const [pay, setPay] = useState("Cash");
+  const [toast, setToast] = useState("");
+  const [modal, setModal] = useState(null);
+  const [form, setForm] = useState({});
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState(null);
+  const [refill, setRefill] = useState({});
+  const [qr, setQr] = useState(() => { try { return localStorage.getItem("ds_qr") || ""; } catch { return ""; } });
+  const [bigQr, setBigQr] = useState(false);
+  const [freq, setFreq] = useState(() => { try { return localStorage.getItem("ds_remindDays") || "7"; } catch { return "7"; } });
+  const [sortBy, setSortBy] = useState("kharid");
+  const [repRange, setRepRange] = useState("month");
+  const [repFrom, setRepFrom] = useState(() => day(new Date()));
+  const [repTo, setRepTo] = useState(() => day(new Date()));
+  const [repType, setRepType] = useState("all");
+
+  useEffect(() => {
+    try { Object.entries(db).forEach(([k, v]) => localStorage.setItem("ds_" + k, JSON.stringify(v))); }
+    catch { setToast("Data save nahi ho raha"); }
+  }, [db]);
+  useEffect(() => {
+    try { localStorage.setItem("ds_shop", JSON.stringify(shop)); }
+    catch { setToast("Shop setting save nahi hui"); }
+  }, [shop]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const shopLabel = shop.subtitle || shop.name || DEFAULT_SHOP.subtitle;
+  const sendBill = s => {
+    const text = `Namaste ${s.customerName || "Customer"} ji, ${shopLabel} se aapne liya -\n` +
+      s.items.map(l => `${qtyText(l)} ${l.name} - ${rs(l.total)}`).join("\n") +
+      `\nTotal: ${rs(s.grandTotal)} (${s.paymentType})\nDhanyavaad, phir aaiyega!`;
+    window.open(`https://wa.me/91${s.customerMobile}?text=${encodeURIComponent(text)}`, "_blank");
+  };
+
+  const item = id => db.items.find(i => i.id === id);
+  const go = t => { setTab(t); setOpenId(null); window.scrollTo(0, 0); };
+  const open = (type, data = {}) => {
+    setModal({ type, ...data });
+    if (type === "setup") {
+      setForm({ shopName: shop.name, shopSubtitle: shop.subtitle, shopPhone: shop.phone || "" });
+    } else {
+      setForm({ unit: "kg", icon: "📦", reason: "Expired" });
+    }
+  };
+  const input = (key, label, numeric) => (
+    <input className={field} placeholder={label} inputMode={numeric ? "decimal" : "text"} value={form[key] || ""}
+      onChange={e => setForm({ ...form, [key]: e.target.value })} />
+  );
+
+  const exportBackup = () => {
+    try {
+      const payload = { version: 1, exportedAt: new Date().toISOString(), shop, db, freq, qr };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `apni-dukaan-backup-${day(new Date())}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setToast("Backup file download ho gayi ✅");
+    } catch {
+      setToast("Backup download nahi ho paya");
+    }
+  };
+
+  const importBackup = e => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const nextDb = parsed?.db;
+        if (!nextDb || !Array.isArray(nextDb.items) || !Array.isArray(nextDb.sales) || !Array.isArray(nextDb.customers)) {
+          return setToast("Ye sahi backup file nahi hai");
+        }
+        setDb({
+          items: nextDb.items,
+          sales: nextDb.sales,
+          sale_items: Array.isArray(nextDb.sale_items) ? nextDb.sale_items : [],
+          customers: nextDb.customers,
+          deadStock: Array.isArray(nextDb.deadStock) ? nextDb.deadStock : [],
+        });
+        if (parsed.shop && typeof parsed.shop === "object") {
+          setShop({ ...DEFAULT_SHOP, ...parsed.shop });
+        }
+        if (typeof parsed.freq === "string") {
+          setFreq(parsed.freq);
+          try { localStorage.setItem("ds_remindDays", parsed.freq); } catch {}
+        }
+        if (typeof parsed.qr === "string") {
+          setQr(parsed.qr);
+          try { localStorage.setItem("ds_qr", parsed.qr); } catch {}
+        }
+        setModal(null);
+        setToast("Backup restore ho gaya ✅");
+      } catch {
+        setToast("Backup file padh nahi paye");
+      }
+    };
+    reader.onerror = () => setToast("File khul nahi paayi");
+    reader.readAsText(file);
+  };
+
+  const today = day(new Date()), month = today.slice(0, 7);
+  const todaySales = db.sales.filter(s => day(s.date) === today);
+  const monthSales = db.sales.filter(s => day(s.date).startsWith(month));
+  const monthDead = db.deadStock.filter(d => day(d.date).startsWith(month));
+  const deadLoss = sum(monthDead, d => d.loss);
+  const low = db.items.filter(i => i.stock <= 20).length;
+  const total = sum(cart, c => round((+c.qty || 0) * (+c.price || 0)));
+
+  const every = +freq >= 1 ? +freq : 7;
+  const changeFreq = v => {
+    setFreq(v);
+    try { localStorage.setItem("ds_remindDays", v); } catch { setToast("Setting save nahi hui"); }
+  };
+  const udhaarFrom = c => c.lastReminder || c.udhaarSince ||
+    db.sales.filter(x => x.customerId === c.id && x.paymentType === "Udhaar").slice(-1)[0]?.date || c.lastVisit;
+  const due = db.customers.filter(c => c.totalUdhaar > 0 && c.mobile && daysAgo(udhaarFrom(c)) >= every);
+  const remind = c => {
+    const text = `Namaste ${c.name} ji, ${shopLabel} me aapka ${rs(c.totalUdhaar)} udhaar baaki hai. Kripya jama kar dein. Dhanyavaad!`;
+    window.open(`https://wa.me/91${c.mobile}?text=${encodeURIComponent(text)}`, "_blank");
+    setDb({ ...db, customers: db.customers.map(x => x.id === c.id ? { ...x, lastReminder: new Date().toISOString() } : x) });
+  };
+  const monthBuy = id => sum(monthSales.filter(x => x.customerId === id), x => x.grandTotal);
+  const visitInfo = c => {
+    const gap = visitGap(db.sales.filter(x => x.customerId === c.id)), away = daysAgo(c.lastVisit);
+    return <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">
+      <div className="font-bold text-emerald-700">Is mahine ki kharid: {rs(monthBuy(c.id))}</div>
+      <div>{gap ? `Lagbhag har ${gap} din me aate hain` : "Dobara aane ka hisaab abhi nahi"}</div>
+      <div className={away >= 15 ? "font-bold text-rose-600" : ""}>{away ? `${away} din se nahi aaye` : "Aaj aaye the"}</div>
+    </div>;
+  };
+
+  const add = it => {
+    const line = cart.find(c => c.id === it.id);
+    const qty = line ? +line.qty + 1 : Math.min(1, it.stock);
+    if (it.stock <= 0 || qty > it.stock) return setToast(`${it.name_hindi}: stock khatam`);
+    setCart(line ? cart.map(c => c.id === it.id ? { ...c, qty } : c) : [...cart, { id: it.id, qty, price: it.price }]);
+    setToast(`${it.name_hindi} bill me juda`);
+  };
+  const edit = (id, key, val) => setCart(cart.map(c => c.id === id ? { ...c, [key]: val } : c));
+
+  const save = whatsapp => {
+    const name = cust.name.trim(), mobile = cust.mobile;
+    if (!cart.length) return setToast("Pehle item jodo");
+    for (const c of cart) {
+      const it = item(c.id);
+      if (!(+c.qty > 0) || !(+c.price > 0)) return setToast(`${it.name_hindi}: quantity aur price sahi daalo`);
+      if (+c.qty > it.stock) return setToast(`${it.name_hindi}: sirf ${it.stock} bacha hai`);
+    }
+    if (mobile && mobile.length !== 10) return setToast("Mobile number 10 digit ka daalo");
+    if (whatsapp && !mobile) return setToast("WhatsApp ke liye mobile number daalo");
+    if (pay === "Udhaar" && (!name || !mobile)) return setToast("Udhaar ke liye naam aur mobile zaroori hai");
+
+    const id = Date.now(), date = new Date().toISOString();
+    const items = cart.map(c => {
+      const it = item(c.id);
+      return { item_id: c.id, name: it.name_hindi, unit: it.unit, quantity: +c.qty, qty: +c.qty, price: +c.price, total: round(c.qty * c.price), cost: it.costPrice };
+    });
+    const old = db.customers.find(x => mobile ? x.mobile === mobile : name && !x.mobile && x.name.toLowerCase() === name.toLowerCase());
+    const customer = (old || name || mobile) && {
+      ...old,
+      ...(pay === "Udhaar" && !(old?.totalUdhaar > 0) && { udhaarSince: date, lastReminder: null }),
+      id: old?.id || id, name: name || old?.name || mobile, mobile,
+      totalPurchase: round((old?.totalPurchase || 0) + total),
+      totalUdhaar: round((old?.totalUdhaar || 0) + (pay === "Udhaar" ? total : 0)),
+      visitCount: (old?.visitCount || 0) + 1, lastVisit: date,
+    };
+    const sale = { id, date, customerId: customer?.id, customerName: customer?.name || "", customerMobile: mobile, items, grandTotal: total,
+      profit: round(sum(items, l => l.total - l.cost * l.quantity)), paymentType: pay };
+    if (whatsapp) sendBill(sale);
+    setDb({ ...db,
+      items: db.items.map(i => { const l = cart.find(c => c.id === i.id); return l ? { ...i, stock: round(i.stock - l.qty) } : i; }),
+      sales: [sale, ...db.sales],
+      sale_items: [...db.sale_items, ...items.map(l => ({ sale_id: id, item_id: l.item_id, quantity: l.quantity, price: l.price, total: l.total }))],
+      customers: customer ? [customer, ...db.customers.filter(x => x.id !== customer.id)] : db.customers,
+    });
+    setCart([]); setCust({ name: "", mobile: "" }); setPay("Cash"); go("home"); setToast(`Bill save ho gaya: ${rs(total)}`);
+  };
+
+  const submit = () => {
+    const { type } = modal, n = +form.qty;
+    if (type === "setup") {
+      const nextName = (form.shopName || "").trim();
+      const nextSub = (form.shopSubtitle || "").trim();
+      const nextPhone = (form.shopPhone || "").replace(/\D/g, "").slice(0, 10);
+      if (!nextName) return setToast("Dukaan ka naam daalo");
+      if (nextPhone && nextPhone.length !== 10) return setToast("Mobile number 10 digit ka daalo");
+      setShop({ name: nextName, subtitle: nextSub || nextName, phone: nextPhone });
+      setModal(null);
+      return setToast("Dukaan ki jaankari save ho gayi ✅");
+    }
+    if (type === "new") {
+      const { name, unit, icon } = form, price = +form.price, costPrice = +form.cost, stock = +form.stock;
+      if (!name?.trim() || !(price > 0) || !(costPrice > 0) || !(stock >= 0)) return setToast("Saari jaankari sahi bharo");
+      setDb({ ...db, items: [...db.items, { id: Date.now(), name, name_hindi: name, price, costPrice, stock, unit, icon: icon || "📦", category: "Other" }] });
+    } else {
+      if (!(n > 0)) return setToast("Sahi number daalo");
+      if (type === "jama") {
+        if (n > modal.customer.totalUdhaar) return setToast("Udhaar se zyada hai");
+        setDb({ ...db, customers: db.customers.map(c => c.id === modal.customer.id ? { ...c, totalUdhaar: round(c.totalUdhaar - n) } : c) });
+      } else {
+        const it = modal.item;
+        if (type === "scrap" && n > it.stock) return setToast("Itna stock nahi hai");
+        setDb({ ...db,
+          items: db.items.map(i => i.id === it.id ? { ...i, stock: round(i.stock + (type === "scrap" ? -n : n)) } : i),
+          deadStock: type === "scrap" ? [{ id: Date.now(), itemId: it.id, quantity: n, loss: round(n * it.costPrice), reason: form.reason, date: new Date().toISOString() }, ...db.deadStock] : db.deadStock,
+        });
+      }
+    }
+    setModal(null); setToast("Ho gaya ✅");
+  };
+
+  const pick = id => {
+    const it = item(+id);
+    setRefill(it ? { id: it.id, qty: "", cost: it.costPrice, price: it.price } : {});
+  };
+  const restock = () => {
+    const it = item(refill.id), qty = Number(refill.qty || 0), costPrice = +refill.cost, price = +refill.price;
+    if (!(qty >= 0) || !(costPrice > 0) || !(price > 0)) return setToast("Quantity aur price sahi daalo");
+    setDb({ ...db, items: db.items.map(i => i.id === it.id ? { ...i, stock: round(i.stock + qty), costPrice, price } : i) });
+    setCart(cart.map(c => c.id === it.id && +c.price === it.price ? { ...c, price } : c));
+    setRefill({}); setToast(`${it.name_hindi} update ho gaya, stock: ${round(it.stock + qty)} ${it.unit}`);
+  };
+
+  // Photo is shrunk before saving so it fits in LocalStorage
+  const uploadQr = e => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 800 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+      cv.width = img.width * k; cv.height = img.height * k;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      const data = cv.toDataURL("image/jpeg", 0.9);
+      setQr(data); URL.revokeObjectURL(url);
+      try { localStorage.setItem("ds_qr", data); setToast("QR lag gaya"); } catch { setToast("QR save nahi hua"); }
+    };
+    img.onerror = () => { setToast("Ye photo nahi khuli"); URL.revokeObjectURL(url); };
+    img.src = url;
+  };
+
+  const Grid = ({ manage }) => (
+    <div className="grid grid-cols-3 gap-2.5">
+      {db.items.map(i => (
+        <div key={i.id} className="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col">
+          <button onClick={() => { add(i); if (manage) go("sale"); }} className="flex-1 p-2.5 text-center active:bg-emerald-50 transition-colors cursor-pointer">
+            <div className="w-12 h-12 mx-auto mb-1 rounded-xl bg-gradient-to-br from-emerald-50 to-amber-50 flex items-center justify-center text-3xl shadow-inner">{i.icon}</div>
+            <div className="font-bold text-sm text-slate-800 leading-tight truncate">{i.name_hindi}</div>
+            {i.name !== i.name_hindi && <div className="text-[11px] text-slate-400 truncate">{i.name}</div>}
+            <div className="font-extrabold text-sm text-emerald-700 mt-1 tabular-nums">{rs(i.price)}</div>
+            <div className={"mt-1 text-[11px] font-bold rounded-full py-0.5 px-1.5 inline-block " + (i.stock < 10 ? "bg-rose-100 text-rose-700" : i.stock <= 20 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")}>
+              {i.stock} {i.unit}
+            </div>
+          </button>
+          {manage && <div className="border-t border-slate-100 grid grid-cols-1 divide-y divide-slate-100">
+            <button onClick={() => open("stock", { item: i })} className="min-h-[40px] bg-emerald-50/80 hover:bg-emerald-100/80 text-emerald-800 text-xs font-bold cursor-pointer">+ Maal Aaya</button>
+            <button onClick={() => open("scrap", { item: i })} className="min-h-[40px] bg-orange-50/80 hover:bg-orange-100/80 text-orange-700 text-xs font-bold cursor-pointer">Scrap Me Daalo</button>
+          </div>}
+        </div>
+      ))}
+    </div>
+  );
+
+  const SaleRow = ({ s, detail }) => (
+    <div className={box + " hover:border-emerald-200 transition-colors"}>
+      <div className="flex justify-between items-start gap-2">
+        <div className="min-w-0">
+          <div className="text-base font-bold text-slate-800 truncate">
+            {detail ? (s.customerName || "Walk-in Customer") : (s.customerName || "Walk-in Customer")}
+          </div>
+          {detail && <div className="text-xs text-slate-400 font-medium">{nice(s.date)}</div>}
+        </div>
+        <span className="text-lg font-extrabold text-slate-900 tabular-nums shrink-0">{rs(s.grandTotal)}</span>
+      </div>
+      {detail && <div className="text-slate-600 text-xs mt-1.5 bg-slate-50 rounded-xl px-2.5 py-1.5 leading-relaxed">{s.items.map(l => `${qtyText(l)} ${l.name} (${rs(l.total)})`).join(", ")}</div>}
+      <div className="flex justify-between items-center mt-2">
+        <span className={"text-xs font-bold px-2.5 py-1 rounded-full " + (s.paymentType === "Udhaar" ? "bg-orange-100 text-orange-700" : s.paymentType === "UPI" ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700")}>
+          {s.paymentType}
+        </span>
+        {s.customerMobile && <button onClick={() => sendBill(s)} className="min-h-[40px] px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-700 cursor-pointer">📲 Bill Bhejo</button>}
+      </div>
+    </div>
+  );
+
+  const Stat = ({ label, value, sub, warn, icon }) => (
+    <div className={box + " relative overflow-hidden " + (warn ? "border-l-4 border-l-orange-500" : "border-l-4 border-l-emerald-500")}>
+      <div className="flex items-center justify-between gap-1">
+        <div className="text-slate-500 text-xs font-semibold">{label}</div>
+        {icon && <span className="text-base">{icon}</span>}
+      </div>
+      <div className={"text-xl font-extrabold mt-0.5 tabular-nums leading-snug " + (warn ? "text-orange-600" : "text-emerald-700")}>{value}</div>
+      {sub && <div className="text-[11px] text-slate-400 font-medium mt-0.5">{sub}</div>}
+    </div>
+  );
+
+  // Grid, SaleRow and Stat are called as plain functions so inputs and scroll position survive re-renders
+  const views = {
+    home: () => <>
+      <div className="grid grid-cols-2 gap-2.5">
+        {Stat({ label: "Aaj Ki Sale", value: rs(sum(todaySales, s => s.grandTotal)), icon: "💰", sub: `${todaySales.length} bill` })}
+        {Stat({ label: "Aaj Ka Profit", value: rs(sum(todaySales, s => s.profit)), icon: "📈" })}
+        {Stat({ label: "Aaj Ke Customer", value: new Set(todaySales.map(s => s.customerId || s.id)).size, icon: "👥" })}
+        {Stat({ label: "Low Stock", value: low, warn: true, icon: "⚠️", sub: "20 se kam" })}
+      </div>
+      {due.length > 0 && (
+        <button onClick={() => go("customers")} className={orange + " w-full flex items-center justify-center gap-2"}>
+          <span>🔔</span><span>{due.length} grahak ko udhaar yaad dilana hai</span>
+        </button>
+      )}
+      <button onClick={() => go("sale")} className={green + " w-full min-h-[76px] text-xl tracking-wide flex items-center justify-center gap-2.5"}>
+        <span className="text-2xl">🛒</span><span>NAYI SALE KARO</span>
+      </button>
+      <div className="flex items-center justify-between pt-1">
+        <h2 className="text-lg font-extrabold text-slate-800">Aaj Ki Sale List</h2>
+        <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">{todaySales.length} bills</span>
+      </div>
+      {todaySales.length ? todaySales.map(s => <div key={s.id}>{SaleRow({ s })}</div>) : (
+        <div className={box + " text-center py-6 text-slate-500"}>
+          <div className="text-3xl mb-1">🧾</div>
+          <div className="font-semibold text-sm">Aaj abhi koi sale nahi hui.</div>
+          <div className="text-xs text-slate-400 mt-0.5">Upar wala hara button dabakar pehla bill banayein.</div>
+        </div>
+      )}
+    </>,
+    items: () => <>
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={() => open("new")} className={orange + " w-full text-sm"}>+ Naya Item Jodo</button>
+        <button onClick={() => go("dead")} className={btn + " w-full text-sm bg-white border-2 border-orange-400 text-orange-700 hover:bg-orange-50"}>🗑️ Dead Stock</button>
+      </div>
+      {Grid({ manage: true })}
+    </>,
+    sale: () => <>
+      <div className="max-h-[42vh] overflow-y-auto pr-0.5">{Grid({})}</div>
+      <div className="flex items-center justify-between pt-1">
+        <h2 className="text-lg font-extrabold text-slate-800">Bill ({cart.length} item)</h2>
+        {cart.length > 0 && <button onClick={() => setCart([])} className="text-xs font-bold text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer">Clear All</button>}
+      </div>
+      {!cart.length && <p className={box + " text-center text-sm text-slate-500 py-5"}>Upar koi bhi item dabao, bill me jud jayega.</p>}
+      {cart.map(c => {
+        const it = item(c.id), step = it.unit === "kg" || it.unit === "litre" ? 0.5 : 1;
+        return (
+          <div key={c.id} className={box + " space-y-2.5"}>
+            <div className="flex justify-between items-center text-base font-bold text-slate-800">
+              <span className="flex items-center gap-2"><span className="text-2xl">{it.icon}</span>{it.name_hindi}</span>
+              <button aria-label="Hatao" onClick={() => setCart(cart.filter(x => x.id !== c.id))} className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 font-bold cursor-pointer">✕</button>
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={() => edit(c.id, "qty", Math.max(step, round(+c.qty - step)))} className={btn + " w-14 bg-slate-100 text-slate-800"}>−</button>
+              <input aria-label="Quantity" inputMode="decimal" className={field + " text-center font-bold"} value={c.qty} onChange={e => edit(c.id, "qty", e.target.value)} />
+              <button onClick={() => edit(c.id, "qty", Math.min(it.stock, round(+c.qty + step)))} className={green + " w-14"}>+</button>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-sm font-semibold text-slate-600">₹ <input inputMode="decimal" className={field + " !w-24 !min-h-[42px]"} value={c.price} onChange={e => edit(c.id, "price", e.target.value)} /> /{it.unit}</label>
+              <b className="text-lg font-extrabold text-emerald-700 tabular-nums">{rs((+c.qty || 0) * (+c.price || 0))}</b>
+            </div>
+          </div>
+        );
+      })}
+      <div className="bg-gradient-to-r from-emerald-700 to-teal-600 text-white rounded-2xl p-4 shadow-lg shadow-emerald-700/20 flex justify-between items-center">
+        <div>
+          <div className="text-xs uppercase tracking-wider text-emerald-100 font-bold">Grand Total</div>
+          <div className="text-xs text-emerald-200">{cart.length} items</div>
+        </div>
+        <span className="text-3xl font-extrabold tabular-nums">{rs(total)}</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {["Cash", "UPI", "Udhaar"].map(p => (
+          <button key={p} onClick={() => setPay(p)} className={btn + " text-sm " + (pay === p ? " bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/20" : " bg-white border-2 border-slate-200 text-slate-700")}>
+            {p === "UPI" && qrIcon}{p}
+          </button>
+        ))}
+      </div>
+      {pay === "UPI" && (
+        <div className={box + " flex items-center gap-3"}>
+          {qr && <button aria-label="QR bada karo" onClick={() => setBigQr(true)} className="shrink-0 rounded-xl border border-slate-200 p-1 cursor-pointer"><img src={qr} alt="Dukaan ka UPI QR" className="w-24 h-24 object-contain rounded-lg" /></button>}
+          <div className="flex-1 space-y-2">
+            <div className="font-bold text-base text-slate-800">{qr ? `Scan karke ${rs(total)} do` : "Apna UPI QR ek baar lagao"}</div>
+            {qr && <div className="text-xs text-slate-500">Bada karne ke liye QR dabao</div>}
+            <label className={btn + " !min-h-[42px] text-sm flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"}>
+              {qr ? "QR Badlo" : "📷 QR Photo Chuno"}
+              <input type="file" accept="image/*" className="hidden" onChange={uploadQr} />
+            </label>
+          </div>
+        </div>
+      )}
+      <div className={box + " space-y-2.5"}>
+        <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Customer Details</div>
+        <input className={field} placeholder="Customer ka naam" value={cust.name} onChange={e => setCust({ ...cust, name: e.target.value })} />
+        <input className={field} placeholder="Mobile number (10 digit)" inputMode="numeric" value={cust.mobile}
+          onChange={e => {
+            const mobile = e.target.value.replace(/\D/g, "").slice(0, 10);
+            const known = db.customers.find(x => x.mobile === mobile);
+            setCust({ mobile, name: cust.name || (mobile && known?.name) || "" });
+          }} />
+      </div>
+      <button onClick={() => save(false)} className={green + " w-full"}>💾 BILL SAVE KARO</button>
+      <button onClick={() => save(true)} className={orange + " w-full"}>📲 WHATSAPP PE BILL BHEJO</button>
+    </>,
+    restock: () => {
+      const it = item(refill.id);
+      return <>
+        <h2 className="text-lg font-extrabold text-slate-800">Maal Bharo (Stock Update)</h2>
+        <button onClick={() => open("new")} className={orange + " w-full"}>+ Naya Item Jodo</button>
+        <div className={box + " space-y-3"}>
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Item Chuno
+            <select aria-label="Item chuno" className={field + " mt-1"} value={refill.id || ""} onChange={e => pick(e.target.value)}>
+              <option value="">Purana item chuno</option>
+              {db.items.map(i => <option key={i.id} value={i.id}>{i.icon} {i.name_hindi} (stock: {i.stock} {i.unit})</option>)}
+            </select>
+          </label>
+          {it && <div className="space-y-3 pt-1 border-t border-slate-100">
+            {[["qty", `Kitna naya maal aaya (${it.unit})`], ["cost", "Kharid price (₹)"], ["price", "Bechne ka price (₹)"]].map(([key, label]) => (
+              <label key={key} className="block text-sm font-bold text-slate-700">{label}
+                <input className={field + " mt-1"} inputMode="decimal" placeholder="0" value={refill[key]} onChange={e => setRefill({ ...refill, [key]: e.target.value })} />
+              </label>
+            ))}
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-base font-extrabold text-emerald-800">
+              Naya stock: {round(it.stock + (+refill.qty || 0))} {it.unit}
+            </div>
+            <button onClick={restock} className={green + " w-full"}>Stock Update Karo</button>
+          </div>}
+        </div>
+      </>;
+    },
+    customers: () => {
+      const c = db.customers.find(x => x.id === openId);
+      if (c) return <>
+        <button onClick={() => setOpenId(null)} className={btn + " !min-h-[42px] text-sm bg-white border border-slate-200 text-slate-700"}>← Wapas</button>
+        <div className={box + " border-l-4 border-l-orange-500"}>
+          <div className="text-xl font-extrabold text-slate-900">{c.name}</div>
+          <div className="text-sm text-slate-500">{c.mobile || "Mobile nahi"}</div>
+          <div className="text-2xl font-extrabold text-orange-600 mt-1 tabular-nums">Udhaar: {rs(c.totalUdhaar)}</div>
+          {visitInfo(c)}
+        </div>
+        {c.totalUdhaar > 0 && c.mobile && <button onClick={() => remind(c)} className={orange + " w-full"}>🔔 Udhaar Reminder Bhejo</button>}
+        {c.totalUdhaar > 0 && <button onClick={() => open("jama", { customer: c })} className={green + " w-full"}>✅ Udhaar Jama Karo</button>}
+        {db.sales.filter(s => s.customerId === c.id).map(s => <div key={s.id}>{SaleRow({ s, detail: true })}</div>)}
+      </>;
+      const found = db.customers.filter(x => (x.name + x.mobile).toLowerCase().includes(query.toLowerCase()));
+      found.sort((a, b) => sortBy === "kharid" ? monthBuy(b.id) - monthBuy(a.id) : daysAgo(b.lastVisit) - daysAgo(a.lastVisit));
+      return <>
+        <div className={box + " space-y-2.5 border-orange-200 bg-gradient-to-br from-white to-orange-50/50"}>
+          <b className="text-base text-slate-800 block">🔔 Udhaar reminder har {every} din</b>
+          <div className="grid grid-cols-5 gap-1.5">
+            {[3, 7, 15, 30].map(n => <button key={n} onClick={() => changeFreq(String(n))} className={chip + (every === n ? " bg-orange-500 text-white shadow-sm" : " bg-slate-100 text-slate-700")}>{n}d</button>)}
+            <input aria-label="Apne din likho" inputMode="numeric" placeholder="Din" className="w-full min-h-[42px] rounded-xl border-2 border-slate-200 bg-white px-1 text-center text-sm font-bold" value={freq} onChange={e => changeFreq(e.target.value.replace(/\D/g, ""))} />
+          </div>
+          {!due.length && <div className="text-xs text-slate-500">Aaj koi reminder baaki nahi.</div>}
+          {due.map(d => (
+            <div key={d.id} className="flex items-center justify-between gap-2 bg-white rounded-xl p-2 border border-orange-100">
+              <b className="text-sm text-slate-800">{d.name}: <span className="text-orange-600">{rs(d.totalUdhaar)}</span></b>
+              <button onClick={() => remind(d)} className={green + " !min-h-[38px] text-xs px-3"}>WhatsApp Bhejo</button>
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {[["kharid", "Zyada Kharid"], ["gayab", "Kab Se Nahi Aaye"]].map(([k, label]) => (
+            <button key={k} onClick={() => setSortBy(k)} className={chip + " !min-h-[46px] text-sm " + (sortBy === k ? " bg-emerald-600 text-white shadow-sm" : " bg-white border border-slate-200 text-slate-700")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <input className={field} placeholder="🔍 Naam ya mobile dhoondo" value={query} onChange={e => setQuery(e.target.value)} />
+        {!found.length && <p className={box + " text-center text-sm text-slate-500 py-6"}>Koi customer nahi mila. Bill me naam ya mobile daalo, yahan aa jayega.</p>}
+        {found.map(x => (
+          <button key={x.id} onClick={() => setOpenId(x.id)} className={box + " w-full text-left hover:border-emerald-300 transition-colors cursor-pointer"}>
+            <div className="flex justify-between items-center text-base font-bold text-slate-900">
+              <span>{x.name}</span>
+              <span className="text-emerald-700 tabular-nums">Total {rs(x.totalPurchase)}</span>
+            </div>
+            <div className="text-xs text-slate-500 mt-0.5">{x.mobile || "Mobile nahi"} • {x.visitCount} baar aaye, aakhri: {nice(x.lastVisit)}</div>
+            {visitInfo(x)}
+            <div className="mt-2 inline-block text-xs font-extrabold px-2.5 py-1 rounded-full bg-orange-100 text-orange-700">Udhaar: {rs(x.totalUdhaar)}</div>
+          </button>
+        ))}
+      </>;
+    },
+    report: () => {
+      const [rangeFrom, rangeTo] = getDateRange(repRange, repFrom, repTo);
+      const rangeLabel = rangeFrom === rangeTo ? nice(rangeFrom) : `${nice(rangeFrom)} – ${nice(rangeTo)}`;
+      const rangeSales = db.sales.filter(s => { const d = day(s.date); return d >= rangeFrom && d <= rangeTo; });
+      const matchesType = s => repType === "all" ? true : repType === "udhaar" ? s.paymentType === "Udhaar" : s.paymentType !== "Udhaar";
+      const reportSales = rangeSales.filter(matchesType);
+      const rangeDead = db.deadStock.filter(d => { const dd = day(d.date); return dd >= rangeFrom && dd <= rangeTo; });
+      const rangeDeadLoss = sum(rangeDead, d => d.loss);
+
+      const udhaarTotal = sum(rangeSales.filter(s => s.paymentType === "Udhaar"), s => s.grandTotal);
+      const udhaarCount = rangeSales.filter(s => s.paymentType === "Udhaar").length;
+      const paidTotal = sum(rangeSales.filter(s => s.paymentType !== "Udhaar"), s => s.grandTotal);
+      const paidCount = rangeSales.filter(s => s.paymentType !== "Udhaar").length;
+
+      const tally = (rows, key, val) => Object.entries(rows.reduce((m, r) => (r[key] ? { ...m, [r[key]]: (m[r[key]] || 0) + val(r) } : m), {})).sort((a, b) => b[1] - a[1])[0];
+      const top = tally(reportSales.flatMap(s => s.items), "item_id", l => l.quantity);
+      const best = tally(reportSales, "customerId", s => s.grandTotal);
+      const topItem = top && item(+top[0]);
+
+      const spanDays = Math.max(1, Math.round((fromDay(rangeTo) - fromDay(rangeFrom)) / 864e5) + 1);
+      const typeSalesAll = db.sales.filter(matchesType);
+      let bars = [];
+      let chartTitle = "";
+      if (spanDays === 1) {
+        chartTitle = `${nice(rangeTo)} tak 7 din ki ${repType === "udhaar" ? "Udhaar" : repType === "paid" ? "Cash/UPI" : "Total"} sale`;
+        bars = [6, 5, 4, 3, 2, 1, 0].map(n => {
+          const ds = shiftDay(rangeTo, -n);
+          const dt = fromDay(ds);
+          return {
+            key: ds,
+            label: `${dt.getDate()}/${dt.getMonth() + 1}`,
+            v: sum(typeSalesAll.filter(s => day(s.date) === ds), s => s.grandTotal),
+            active: ds === rangeTo,
+          };
+        });
+      } else if (spanDays <= 10) {
+        chartTitle = `${rangeLabel} (${repType === "udhaar" ? "Udhaar" : repType === "paid" ? "Cash/UPI" : "Total"} Sale)`;
+        bars = Array.from({ length: spanDays }, (_, i) => {
+          const ds = shiftDay(rangeFrom, i);
+          const dt = fromDay(ds);
+          return {
+            key: ds,
+            label: `${dt.getDate()}/${dt.getMonth() + 1}`,
+            v: sum(reportSales.filter(s => day(s.date) === ds), s => s.grandTotal),
+            active: false,
+          };
+        });
+      } else {
+        const buckets = 7;
+        const step = Math.ceil(spanDays / buckets);
+        chartTitle = `${rangeLabel} (${repType === "udhaar" ? "Udhaar" : repType === "paid" ? "Cash/UPI" : "Total"} Sale)`;
+        for (let i = 0; i < spanDays; i += step) {
+          const bStart = shiftDay(rangeFrom, i);
+          const bEnd = shiftDay(rangeFrom, Math.min(spanDays - 1, i + step - 1));
+          const dt = fromDay(bStart);
+          bars.push({
+            key: bStart,
+            label: `${dt.getDate()}/${dt.getMonth() + 1}`,
+            v: sum(reportSales.filter(s => { const sd = day(s.date); return sd >= bStart && sd <= bEnd; }), s => s.grandTotal),
+            active: false,
+          });
+        }
+      }
+      const max = Math.max(1, ...bars.map(w => w.v));
+      const saleHeading = repType === "udhaar" ? "Udhaar Sale" : repType === "paid" ? "Cash / UPI Sale" : "Total Sale";
+
+      return <>
+        <div className={box + " space-y-3"}>
+          <div className="flex items-center justify-between gap-2">
+            <b className="text-sm text-slate-800">📅 Date Filter</b>
+            <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">{rangeLabel}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {DATE_PRESETS.map(([k, label]) => (
+              <button key={k} onClick={() => {
+                if (k === "custom" && repRange !== "custom") {
+                  setRepFrom(rangeFrom);
+                  setRepTo(rangeTo);
+                }
+                setRepRange(k);
+              }} className={chip + (repRange === k ? " bg-emerald-600 text-white shadow-sm" : " bg-slate-100 text-slate-700 hover:bg-slate-200")}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {repRange === "custom" && (
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <label className="block text-xs font-bold text-slate-500">Se (Start Date)
+                <input type="date" aria-label="Start Date" className="w-full min-h-[42px] mt-1 rounded-xl border-2 border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-800"
+                  value={repFrom} onChange={e => setRepFrom(e.target.value)} />
+              </label>
+              <label className="block text-xs font-bold text-slate-500">Tak (End Date)
+                <input type="date" aria-label="End Date" className="w-full min-h-[42px] mt-1 rounded-xl border-2 border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-800"
+                  value={repTo} onChange={e => setRepTo(e.target.value)} />
+              </label>
+            </div>
+          )}
+          <div className="pt-2 border-t border-slate-100">
+            <div className="text-xs font-bold text-slate-500 mb-1.5">💰 Sale Type Filter</div>
+            <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+              {SALE_FILTERS.map(([k, label]) => (
+                <button key={k} onClick={() => setRepType(k)}
+                  className={chip + " !min-h-[38px] " + (repType === k ? (k === "udhaar" ? " bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-sm" : " bg-emerald-600 text-white shadow-sm") : " text-slate-600")}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {Stat({ label: saleHeading, value: rs(sum(reportSales, s => s.grandTotal)), sub: `${reportSales.length} bill`, warn: repType === "udhaar", icon: "🧾" })}
+          {Stat({ label: "Total Profit", value: rs(sum(reportSales, s => s.profit)), sub: rangeLabel, icon: "📈" })}
+          {Stat({ label: "Udhaar Sale", value: rs(udhaarTotal), sub: `${udhaarCount} bill`, warn: true, icon: "📒" })}
+          {Stat({ label: "Cash / UPI Sale", value: rs(paidTotal), sub: `${paidCount} bill`, icon: "💵" })}
+        </div>
+        {Stat({ label: "Sabse Zyada Bikne Wala", value: topItem ? `${topItem.icon} ${topItem.name_hindi} (${round(top[1])} ${topItem.unit})` : "Abhi koi nahi", icon: "🏆" })}
+        {Stat({ label: "Best Customer", value: best ? `⭐ ${db.customers.find(c => c.id === +best[0])?.name} (${rs(best[1])})` : "Abhi koi nahi", icon: "👑" })}
+        {Stat({ label: "Dead Stock Loss", value: rs(rangeDeadLoss), sub: rangeLabel, warn: true, icon: "🗑️" })}
+        <div className={box}>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <b className="text-sm text-slate-800">{chartTitle}</b>
+            <span className="text-[11px] font-bold text-slate-400">₹</span>
+          </div>
+          <div className="flex items-end gap-1.5 h-44 pt-2 border-b border-slate-100">
+            {bars.map(w => (
+              <div key={w.key} className="flex-1 h-full flex flex-col justify-end text-center text-[11px]">
+                <span className="truncate font-bold text-slate-600 mb-1 tabular-nums">{Math.round(w.v)}</span>
+                <div
+                  className={"rounded-t-lg transition-all " + (w.active ? "bg-gradient-to-t from-orange-600 to-amber-400 shadow-sm" : repType === "udhaar" ? "bg-gradient-to-t from-orange-500 to-amber-300" : "bg-gradient-to-t from-emerald-600 to-teal-400")}
+                  style={{ height: `${w.v / max * 70}%`, minHeight: 4 }}
+                />
+                <span className={"mt-1.5 " + (w.active ? "font-extrabold text-orange-600" : "text-slate-500")}>{w.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center justify-between pt-1">
+          <h2 className="text-base font-extrabold text-slate-800">{saleHeading} Bills</h2>
+          <span className="text-xs font-bold bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">{reportSales.length}</span>
+        </div>
+        {reportSales.length
+          ? reportSales.map(s => <div key={s.id}>{SaleRow({ s, detail: true })}</div>)
+          : <p className={box + " text-center text-sm text-slate-500 py-5"}>Is filter ({rangeLabel} • {saleHeading}) me koi sale nahi mili.</p>}
+        <button onClick={() => go("dead")} className={orange + " w-full"}>🗑️ Dead Stock Dekho</button>
+      </>;
+    },
+    dead: () => <>
+      <div className="bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-2xl p-4 shadow-md text-lg font-extrabold">Is Mahine Dead Stock Loss: {rs(deadLoss)}</div>
+      {!db.deadStock.length && <p className={box + " text-center text-sm text-slate-500 py-6"}>Koi kharab maal nahi. Items me "Scrap Me Daalo" se jodo.</p>}
+      {db.deadStock.map(d => (
+        <div key={d.id} className={box + " flex justify-between items-center"}>
+          <div>
+            <b className="text-slate-800">{item(d.itemId)?.icon} {item(d.itemId)?.name_hindi}</b>
+            <div className="text-xs text-slate-500 mt-0.5">{d.quantity} {item(d.itemId)?.unit} • {d.reason} • {nice(d.date)}</div>
+          </div>
+          <b className="text-rose-600 font-extrabold tabular-nums">{rs(d.loss)}</b>
+        </div>
+      ))}
+    </>,
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-emerald-50/70 via-slate-100 to-orange-50/40">
+      <div className="max-w-[430px] mx-auto min-h-screen bg-slate-50/90 text-slate-900 pb-24 shadow-2xl border-x border-slate-200/70">
+        <header className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 text-white p-4 pb-3.5 border-b-4 border-orange-400 shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="text-xl font-extrabold tracking-tight truncate">{shop.name}</h1>
+              <div className="text-xs text-emerald-100 truncate mt-0.5">{shop.subtitle}{shop.phone ? ` • ${shop.phone}` : ""}</div>
+            </div>
+            <button onClick={() => open("setup")} aria-label="Shop Setup aur Backup"
+              className="shrink-0 min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold backdrop-blur-sm cursor-pointer active:scale-95 transition-all">
+              ⚙️ Setup
+            </button>
+          </div>
+          <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold bg-black/15 px-2.5 py-1 rounded-full text-emerald-50">
+            <span>📅</span>
+            <span>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+          </div>
+        </header>
+
+        <main className="p-3.5 space-y-3">{views[tab]()}</main>
+
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] grid grid-cols-6 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] z-10 px-1 py-1">
+          {[["home","🏠","Home"],["items","📦","Items"],["sale","🛒","Sale"],["restock","📥","Maal"],["customers","👥","Grahak"],["report","📊","Report"]].map(([k, icon, label]) => (
+            <button key={k} onClick={() => go(k)} className={"min-h-[58px] rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer " + (tab === k ? "bg-emerald-600 text-white shadow-sm" : "text-slate-500 hover:bg-slate-100")}>
+              <div className="text-xl relative leading-none">
+                {icon}
+                {k === "customers" && due.length > 0 && <sup className="bg-rose-600 text-white text-[10px] rounded-full px-1.5 py-0.5 ml-0.5 font-extrabold">{due.length}</sup>}
+              </div>
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        {toast && <div role="status" className="fixed bottom-20 inset-x-4 max-w-[396px] mx-auto bg-slate-900/95 text-white rounded-2xl px-4 py-3 text-center text-sm font-bold shadow-xl z-30">{toast}</div>}
+
+        {bigQr && (
+          <div className="fixed inset-0 z-40 bg-white flex flex-col items-center justify-center gap-4 p-4">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{shop.name}</div>
+            <div className="text-4xl font-extrabold text-emerald-700 tabular-nums">{rs(total)}</div>
+            <img src={qr} alt="Dukaan ka UPI QR" className="w-full max-w-[380px] max-h-[60vh] object-contain rounded-2xl border border-slate-200 p-2 shadow-sm" />
+            <button onClick={() => setBigQr(false)} className={green + " w-full max-w-[380px]"}>Band Karo</button>
+          </div>
+        )}
+
+        {modal && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-[2px] flex items-end justify-center z-20">
+            <div className="bg-white w-full max-w-[430px] rounded-t-3xl p-4 pb-8 space-y-3 max-h-[90vh] overflow-y-auto shadow-2xl">
+              <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto" />
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {modal.type === "setup" ? "⚙️ Dukaan Setup & Data Backup"
+                  : modal.type === "new" ? "Naya Item Jodo"
+                  : modal.type === "jama" ? `${modal.customer.name} ne kitne diye?`
+                  : `${modal.item.name_hindi}: ${modal.type === "scrap" ? "Scrap me kitna?" : "Kitna maal aaya?"}`}
+              </h2>
+              {modal.type === "setup" ? <>
+                <label className="block text-xs font-bold text-slate-500">Dukaan ka Naam (Header)
+                  <input className={field + " mt-1"} placeholder="Jaise: Apni Dukaan - Chanda Nagar" value={form.shopName || ""}
+                    onChange={e => setForm({ ...form, shopName: e.target.value })} />
+                </label>
+                <label className="block text-xs font-bold text-slate-500">Address / Bill Name (WhatsApp bill me dikhega)
+                  <input className={field + " mt-1"} placeholder="Jaise: Ramesh Kirana Store, Chanda Nagar" value={form.shopSubtitle || ""}
+                    onChange={e => setForm({ ...form, shopSubtitle: e.target.value })} />
+                </label>
+                <label className="block text-xs font-bold text-slate-500">Owner Mobile (Optional, 10 digit)
+                  <input className={field + " mt-1"} inputMode="numeric" placeholder="9876543210" value={form.shopPhone || ""}
+                    onChange={e => setForm({ ...form, shopPhone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
+                </label>
+                <button onClick={submit} className={green + " w-full"}>💾 Shop Details Save Karo</button>
+                <div className="pt-3 border-t border-slate-200 space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Data Backup & Restore (JSON)</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={exportBackup} className={btn + " !min-h-[46px] text-sm bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100"}>
+                      ⬇️ Backup Download
+                    </button>
+                    <label className={btn + " !min-h-[46px] text-sm bg-orange-50 border border-orange-200 text-orange-800 hover:bg-orange-100 flex items-center justify-center cursor-pointer"}>
+                      ⬆️ Restore File
+                      <input type="file" accept="application/json,.json" className="hidden" onChange={importBackup} />
+                    </label>
+                  </div>
+                  <p className="text-[11px] text-slate-400">Saare items, bills, udhaar aur shop settings safely JSON file me save ya restore karein.</p>
+                </div>
+              </> : modal.type === "new" ? <>
+                {input("name", "Item ka naam")}{input("price", "Bechne ka price (₹)", true)}{input("cost", "Kharid price (₹)", true)}{input("stock", "Stock kitna hai", true)}
+                <select aria-label="Unit" className={field} value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })}>
+                  {["kg","litre","piece","packet"].map(u => <option key={u}>{u}</option>)}
+                </select>
+                {input("icon", "Icon (emoji)")}
+                <button onClick={submit} className={green + " w-full"}>Save Karo</button>
+              </> : <>
+                {input("qty", modal.type === "jama" ? "Rupaye" : `Quantity (${modal.item.unit})`, true)}
+                {modal.type === "scrap" && <div className="grid grid-cols-3 gap-2">
+                  {["Expired","Kharab","Toot Gaya"].map(x => <button key={x} onClick={() => setForm({ ...form, reason: x })} className={chip + " !min-h-[44px] " + (form.reason === x ? " bg-orange-500 text-white" : " bg-slate-100 text-slate-700")}>{x}</button>)}
+                </div>}
+                <button onClick={submit} className={green + " w-full"}>Save Karo</button>
+              </>}
+              <button onClick={() => setModal(null)} className={btn + " w-full bg-slate-100 text-slate-700 hover:bg-slate-200"}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
