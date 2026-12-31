@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 
 const DEFAULT_SHOP = {
   name: "Apni Dukaan - Chanda Nagar",
@@ -86,13 +86,15 @@ const T = {
     lowStock: "Low Stock", lowStockAlert: "item me stock kam hai", newSale: "NAYI SALE KARO",
     todayList: "Aaj Ki Sale List", noSaleToday: "Aaj abhi koi sale nahi hui.", noSaleSub: "Upar wala hara button dabakar pehla bill banayein.",
     addItem: "+ Naya Item", restockBtn: "Maal Bharo", deadStockBtn: "Dead Stock",
-    reorderOn: "Order Done", reorderOff: "Order Badlo", lowOnly: "Sirf Low Stock", showAll: "Sab Items",
+    gridView: "Grid View", listView: "List View", holdToReorder: "Kisi bhi item ko press & hold karke upar-neeche set karein",
+    lowOnly: "Sirf Low Stock", showAll: "Sab Items",
     searchItems: "Item ya category dhoondo...", allCats: "Sab", editItem: "Edit", deleteItem: "Item Delete Karo",
     addStock: "+ Maal", scrap: "Scrap", cancelBill: "Cancel", cancelBillTitle: "Bill Cancel Karein?",
     cancelBillDesc: "Ye bill hat jayega, saara stock wapas jud jayega aur customer ka hisaab update ho jayega.",
     confirmCancel: "Haan, Bill Cancel Karo", deleteItemConfirm: "Haan, Item Delete Karo",
     bill: "Bill", clearAll: "Clear All", emptyCart: "Upar koi bhi item dabao, bill me jud jayega.",
     grandTotal: "Grand Total", saveBill: "BILL SAVE KARO", waBill: "WHATSAPP PE BILL BHEJO",
+    paidNow: "Abhi Kitna Diya", autoUdhaar: "Baki Udhaar me jayega", fullPaid: "Full Paid ✅",
     custDetails: "Customer Details", custName: "Customer ka naam", custMobile: "Mobile number (10 digit)",
     reminders: "Udhaar reminder har", remindBtn: "WhatsApp Bhejo", noRemind: "Aaj koi reminder baaki nahi.",
     sortHigh: "Zyada Kharid", sortAway: "Kab Se Nahi Aaye", searchCust: "Naam ya mobile dhoondo",
@@ -118,13 +120,15 @@ const T = {
     lowStock: "कम स्टॉक", lowStockAlert: "सामान में स्टॉक कम है", newSale: "नई बिक्री करें",
     todayList: "आज की बिक्री लिस्ट", noSaleToday: "आज अभी कोई बिक्री नहीं हुई।", noSaleSub: "ऊपर हरा बटन दबाकर पहला बिल बनाएं।",
     addItem: "+ नया सामान", restockBtn: "माल भरें", deadStockBtn: "खराब माल",
-    reorderOn: "क्रम हो गया", reorderOff: "क्रम बदलें", lowOnly: "सिर्फ कम स्टॉक", showAll: "सभी सामान",
+    gridView: "ग्रिड व्यू", listView: "लिस्ट व्यू", holdToReorder: "किसी भी सामान को दबाकर (Hold) ऊपर-नीचे सेट करें",
+    lowOnly: "सिर्फ कम स्टॉक", showAll: "सभी सामान",
     searchItems: "सामान या कैटेगरी खोजें...", allCats: "सभी", editItem: "एडिट", deleteItem: "सामान हटाएं",
     addStock: "+ माल", scrap: "खराब", cancelBill: "रद्द करें", cancelBillTitle: "बिल रद्द करें?",
     cancelBillDesc: "यह बिल हट जाएगा, सारा स्टॉक वापस जुड़ जाएगा और ग्राहक का हिसाब अपडेट हो जाएगा।",
     confirmCancel: "हाँ, बिल रद्द करें", deleteItemConfirm: "हाँ, सामान हटाएं",
     bill: "बिल", clearAll: "सब हटाएं", emptyCart: "ऊपर कोई भी सामान दबाएं, बिल में जुड़ जाएगा।",
     grandTotal: "कुल राशि", saveBill: "बिल सेव करें", waBill: "व्हाट्सऐप बिल भेजें",
+    paidNow: "अभी कितना दिया", autoUdhaar: "बाकी उधार में जाएगा", fullPaid: "पूरा भुगतान ✅",
     custDetails: "ग्राहक जानकारी", custName: "ग्राहक का नाम", custMobile: "मोबाइल नंबर (10 अंक)",
     reminders: "उधार रिमाइंडर हर", remindBtn: "व्हाट्सऐप भेजें", noRemind: "आज कोई रिमाइंडर बाकी नहीं।",
     sortHigh: "ज़्यादा खरीद", sortAway: "कब से नहीं आए", searchCust: "नाम या मोबाइल खोजें",
@@ -150,13 +154,15 @@ const T = {
     lowStock: "Low Stock", lowStockAlert: "items running low on stock", newSale: "NEW SALE",
     todayList: "Today's Sales", noSaleToday: "No sales recorded today.", noSaleSub: "Tap the green button above to create your first bill.",
     addItem: "+ Add Item", restockBtn: "Restock", deadStockBtn: "Dead Stock",
-    reorderOn: "Done Order", reorderOff: "Reorder", lowOnly: "Low Stock Only", showAll: "All Items",
+    gridView: "Grid View", listView: "List View", holdToReorder: "Tap & hold any item to drag and reorder",
+    lowOnly: "Low Stock Only", showAll: "All Items",
     searchItems: "Search item or category...", allCats: "All", editItem: "Edit", deleteItem: "Delete Item",
     addStock: "+ Stock", scrap: "Scrap", cancelBill: "Cancel", cancelBillTitle: "Cancel this Bill?",
     cancelBillDesc: "This bill will be removed, sold stock will be restored, and customer balance will be updated.",
     confirmCancel: "Yes, Cancel Bill", deleteItemConfirm: "Yes, Delete Item",
     bill: "Bill", clearAll: "Clear All", emptyCart: "Tap any item above to add it to the bill.",
     grandTotal: "Grand Total", saveBill: "SAVE BILL", waBill: "SEND BILL ON WHATSAPP",
+    paidNow: "Amount Paid Now", autoUdhaar: "Remaining goes to Credit (Udhaar)", fullPaid: "Full Paid ✅",
     custDetails: "Customer Details", custName: "Customer name", custMobile: "Mobile number (10 digits)",
     reminders: "Credit reminder every", remindBtn: "Send WhatsApp", noRemind: "No reminders due today.",
     sortHigh: "Top Buyers", sortAway: "Most Inactive", searchCust: "Search name or mobile",
@@ -190,7 +196,6 @@ const loadForAccount = (sid) => {
       if (scoped !== null) {
         result[k] = JSON.parse(scoped) || def;
       } else if (sid === "demo") {
-        // One-time seamless read of legacy unscoped demo keys
         const legacy = localStorage.getItem("ds_" + k);
         result[k] = legacy ? (JSON.parse(legacy) || def) : def;
       } else {
@@ -272,6 +277,10 @@ const visitGap = sales => {
   const d = [...new Set(sales.map(x => day(x.date)))].sort();
   return d.length > 1 ? Math.round((fromDay(d[d.length - 1]) - fromDay(d[0])) / 864e5 / (d.length - 1)) : null;
 };
+
+// Helper to get exact udhaar & paid amounts (supports both legacy bills & new partial-payment bills)
+const getSaleUdhaar = s => (typeof s.udhaarAmount === "number" ? s.udhaarAmount : (s.paymentType === "Udhaar" ? s.grandTotal : 0));
+const getSalePaid = s => (typeof s.paidAmount === "number" ? s.paidAmount : (s.paymentType === "Udhaar" ? 0 : s.grandTotal));
 
 const DATE_PRESETS = [
   ["today", "Aaj"],
@@ -387,6 +396,8 @@ export default function App() {
   const [cart, setCart] = useState([]);
   const [cust, setCust] = useState({ name: "", mobile: "" });
   const [pay, setPay] = useState("Cash");
+  const [paidInput, setPaidInput] = useState("");
+  const [paidEdited, setPaidEdited] = useState(false);
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({});
@@ -399,8 +410,15 @@ export default function App() {
   const [freq, setFreq] = useState(() => { try { return localStorage.getItem("ds_remindDays") || "7"; } catch { return "7"; } });
   const [sortBy, setSortBy] = useState("kharid");
 
-  const [reorderMode, setReorderMode] = useState(false);
+  const [viewMode, setViewMode] = useState(() => { try { return localStorage.getItem("ds_viewMode") || "grid"; } catch { return "grid"; } });
   const [lowOnly, setLowOnly] = useState(false);
+
+  // Tap-and-Hold Drag-to-Reorder state
+  const [dragId, setDragId] = useState(null);
+  const holdTimerRef = useRef(null);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+  const dragMovedRef = useRef(false);
+  const suppressClickRef = useRef(false);
 
   const [repRange, setRepRange] = useState("month");
   const [repFrom, setRepFrom] = useState(() => day(new Date()));
@@ -418,7 +436,15 @@ export default function App() {
   const isAdmin = currentAccount?.role === "admin";
   const subStatus = getSubStatus(currentAccount);
 
-  // Switch scoped data cleanly when sessionId changes
+  const total = sum(cart, c => round((+c.qty || 0) * (+c.price || 0)));
+
+  // Keep paidInput auto-synced with total unless user manually edited it
+  useEffect(() => {
+    if (!paidEdited) {
+      setPaidInput(total > 0 ? String(total) : "");
+    }
+  }, [total, paidEdited]);
+
   const switchAccountSession = (nextId, accObj) => {
     setSessionId(nextId);
     setDb(loadForAccount(nextId));
@@ -426,11 +452,12 @@ export default function App() {
     setQr(loadQrForAccount(nextId));
     setCart([]);
     setCust({ name: "", mobile: "" });
+    setPaidInput("");
+    setPaidEdited(false);
     setOpenId(null);
     setTab("home");
   };
 
-  // Persist scoped account data (no redundant sale_items bloat)
   useEffect(() => {
     if (!sessionId) return;
     const p = safePrefix(sessionId);
@@ -447,6 +474,7 @@ export default function App() {
   }, [shop, sessionId]);
 
   useEffect(() => { try { localStorage.setItem("ds_lang", lang); } catch {} }, [lang]);
+  useEffect(() => { try { localStorage.setItem("ds_viewMode", viewMode); } catch {} }, [viewMode]);
   useEffect(() => { try { localStorage.setItem("ds_accounts", JSON.stringify(accounts)); } catch {} }, [accounts]);
   useEffect(() => { try { if (sessionId) localStorage.setItem("ds_session", sessionId); else localStorage.removeItem("ds_session"); } catch {} }, [sessionId]);
   useEffect(() => {
@@ -455,10 +483,77 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Guard admin tab if non-admin somehow reaches it
   useEffect(() => {
     if (tab === "admin" && !isAdmin) setTab("home");
   }, [tab, isAdmin]);
+
+  // Global pointer move / up listeners during active Tap-and-Hold drag
+  useEffect(() => {
+    if (dragId === null) return;
+    const onMove = (e) => {
+      if (e.cancelable) e.preventDefault();
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const card = el && el.closest ? el.closest("[data-drag-item-id]") : null;
+      if (!card) return;
+      const targetId = Number(card.getAttribute("data-drag-item-id"));
+      if (!targetId || targetId === dragId) return;
+      setDb(prev => {
+        const fromIdx = prev.items.findIndex(x => x.id === dragId);
+        const toIdx = prev.items.findIndex(x => x.id === targetId);
+        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+        const next = [...prev.items];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(toIdx, 0, moved);
+        dragMovedRef.current = true;
+        return { ...prev, items: next };
+      });
+    };
+    const onEnd = () => {
+      setDragId(null);
+      if (dragMovedRef.current) {
+        setToast("Item order update ho gaya ✅");
+      }
+      dragMovedRef.current = false;
+      setTimeout(() => { suppressClickRef.current = false; }, 120);
+    };
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+    };
+  }, [dragId]);
+
+  const startHoldDrag = (e, id) => {
+    if (e.target.closest("button[data-no-drag='true']")) return;
+    clearTimeout(holdTimerRef.current);
+    dragStartRef.current = { x: e.clientX, y: e.clientY };
+    dragMovedRef.current = false;
+    holdTimerRef.current = setTimeout(() => {
+      suppressClickRef.current = true;
+      setDragId(id);
+      try { if (navigator.vibrate) navigator.vibrate(25); } catch {}
+    }, 320);
+  };
+
+  const checkHoldMove = (e) => {
+    if (!holdTimerRef.current || dragId !== null) return;
+    const dx = Math.abs(e.clientX - dragStartRef.current.x);
+    const dy = Math.abs(e.clientY - dragStartRef.current.y);
+    if (dx > 10 || dy > 10) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  const cancelHoldTimer = () => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
 
   const categories = useMemo(() => {
     const set = new Set(BASE_CATEGORIES);
@@ -474,9 +569,14 @@ export default function App() {
     : <span className={sizeClass}>{it?.icon || "📦"}</span>;
 
   const sendBill = s => {
+    const sUdhaar = getSaleUdhaar(s);
+    const sPaid = getSalePaid(s);
+    const payLine = sPaid > 0 && sUdhaar > 0
+      ? `Total: ${rs(s.grandTotal)}\nDiya (${s.paymentType}): ${rs(sPaid)} | Udhaar: ${rs(sUdhaar)}`
+      : `Total: ${rs(s.grandTotal)} (${s.paymentType})`;
     const text = `${tx.waBillGreet(s.customerName, shopLabel)}\n` +
       s.items.map(l => `${qtyText(l)} ${l.name} - ${rs(l.total)}`).join("\n") +
-      `\nTotal: ${rs(s.grandTotal)} (${s.paymentType})\n${tx.waBillBye}`;
+      `\n${payLine}\n${tx.waBillBye}`;
     window.open(`https://wa.me/91${s.customerMobile}?text=${encodeURIComponent(text)}`, "_blank");
   };
 
@@ -625,7 +725,6 @@ export default function App() {
   const deadLoss = sum(monthDead, d => d.loss);
   const lowItems = db.items.filter(i => i.stock <= lowLimit);
   const low = lowItems.length;
-  const total = sum(cart, c => round((+c.qty || 0) * (+c.price || 0)));
 
   const every = +freq >= 1 ? +freq : 7;
   const changeFreq = v => {
@@ -633,7 +732,7 @@ export default function App() {
     try { localStorage.setItem("ds_remindDays", v); } catch { setToast("Setting save nahi hui"); }
   };
   const udhaarFrom = c => c.lastReminder || c.udhaarSince ||
-    db.sales.filter(x => x.customerId === c.id && x.paymentType === "Udhaar").slice(-1)[0]?.date || c.lastVisit;
+    db.sales.filter(x => x.customerId === c.id && getSaleUdhaar(x) > 0).slice(-1)[0]?.date || c.lastVisit;
   const due = db.customers.filter(c => c.totalUdhaar > 0 && c.mobile && daysAgo(udhaarFrom(c)) >= every);
   const remind = c => {
     const text = tx.waRemind(c.name, shopLabel, rs(c.totalUdhaar));
@@ -650,44 +749,41 @@ export default function App() {
     </div>;
   };
 
-  const moveItem = (idx, dir) => {
-    const target = idx + dir;
-    if (target < 0 || target >= db.items.length) return;
-    const next = [...db.items];
-    const tmp = next[idx];
-    next[idx] = next[target];
-    next[target] = tmp;
-    setDb({ ...db, items: next });
-  };
-
   const add = it => {
     const line = cart.find(c => c.id === it.id);
     const qty = line ? +line.qty + 1 : Math.min(1, it.stock);
     if (it.stock <= 0 || qty > it.stock) return setToast(`${it.name_hindi}: stock khatam`);
     setCart(line ? cart.map(c => c.id === it.id ? { ...c, qty } : c) : [...cart, { id: it.id, qty, price: it.price }]);
+    setPaidEdited(false);
     setToast(`${it.name_hindi} bill me juda`);
   };
-  const edit = (id, key, val) => setCart(cart.map(c => c.id === id ? { ...c, [key]: val } : c));
+  const edit = (id, key, val) => {
+    setCart(cart.map(c => c.id === id ? { ...c, [key]: val } : c));
+    setPaidEdited(false);
+  };
 
   const changeBillStatus = (saleId, nextPay) => {
     const target = db.sales.find(s => s.id === saleId);
-    if (!target || target.paymentType === nextPay) return;
+    if (!target) return;
     if (nextPay === "Udhaar" && !target.customerId) {
       return setToast("Is bill me customer naam/mobile nahi hai, isliye Udhaar nahi ho sakta");
     }
-    const prevUdhaar = target.paymentType === "Udhaar";
-    const nowUdhaar = nextPay === "Udhaar";
-    const nextSales = db.sales.map(s => s.id === saleId ? { ...s, paymentType: nextPay } : s);
+    const prevUdhaarAmt = getSaleUdhaar(target);
+    const nextUdhaarAmt = nextPay === "Udhaar" ? target.grandTotal : 0;
+    const nextPaidAmt = nextPay === "Udhaar" ? 0 : target.grandTotal;
+    if (target.paymentType === nextPay && prevUdhaarAmt === nextUdhaarAmt) return;
+
+    const nextSales = db.sales.map(s => s.id === saleId ? { ...s, paymentType: nextPay, paidAmount: nextPaidAmt, udhaarAmount: nextUdhaarAmt } : s);
     let nextCustomers = db.customers;
-    if (target.customerId && prevUdhaar !== nowUdhaar) {
+    const delta = round(nextUdhaarAmt - prevUdhaarAmt);
+    if (target.customerId && delta !== 0) {
       nextCustomers = db.customers.map(c => {
         if (c.id !== target.customerId) return c;
-        const delta = nowUdhaar ? target.grandTotal : -target.grandTotal;
         const updatedUdhaar = Math.max(0, round((c.totalUdhaar || 0) + delta));
         return {
           ...c,
           totalUdhaar: updatedUdhaar,
-          ...(nowUdhaar && !(c.totalUdhaar > 0) && { udhaarSince: target.date, lastReminder: null }),
+          ...(delta > 0 && !(c.totalUdhaar > 0) && { udhaarSince: target.date, lastReminder: null }),
         };
       });
     }
@@ -702,21 +798,27 @@ export default function App() {
     });
     const nextItems = db.items.map(i => qtyBack[i.id] ? { ...i, stock: round(i.stock + qtyBack[i.id]) } : i);
     const nextSales = db.sales.filter(s => s.id !== sale.id);
+    const saleUdhaar = getSaleUdhaar(sale);
     const nextCustomers = sale.customerId
       ? db.customers.map(c => {
           if (c.id !== sale.customerId) return c;
           return {
             ...c,
             totalPurchase: Math.max(0, round((c.totalPurchase || 0) - sale.grandTotal)),
-            totalUdhaar: sale.paymentType === "Udhaar" ? Math.max(0, round((c.totalUdhaar || 0) - sale.grandTotal)) : c.totalUdhaar,
+            totalUdhaar: saleUdhaar > 0 ? Math.max(0, round((c.totalUdhaar || 0) - saleUdhaar)) : c.totalUdhaar,
             visitCount: Math.max(0, (c.visitCount || 1) - 1),
           };
         })
       : db.customers;
     setDb({ ...db, items: nextItems, sales: nextSales, customers: nextCustomers });
     setModal(null);
-    setToast(`Bill cancel ho gaya, stock wapas jud gaya ✅`);
+    setToast("Bill cancel ho gaya, stock wapas jud gaya ✅");
   };
+
+  // Compute live split payment values for Sale screen
+  const rawPaid = pay === "Udhaar" ? 0 : (paidInput === "" ? total : Math.max(0, +paidInput || 0));
+  const effectivePaid = Math.min(total, round(rawPaid));
+  const effectiveUdhaar = pay === "Udhaar" ? total : Math.max(0, round(total - effectivePaid));
 
   const save = whatsapp => {
     const name = cust.name.trim(), mobile = cust.mobile;
@@ -727,9 +829,16 @@ export default function App() {
       if (!(+c.qty > 0) || !(+c.price > 0)) return setToast(`${it.name_hindi}: quantity aur price sahi daalo`);
       if (+c.qty > it.stock) return setToast(`${it.name_hindi}: sirf ${it.stock} bacha hai`);
     }
+    if (pay !== "Udhaar" && paidInput !== "" && (+paidInput < 0 || +paidInput > total)) {
+      return setToast(`Diya hua amount ₹0 se ${rs(total)} ke beech hona chahiye`);
+    }
+    const finalPaid = effectivePaid;
+    const finalUdhaar = effectiveUdhaar;
+    const finalPayType = finalPaid === 0 && finalUdhaar > 0 ? "Udhaar" : pay;
+
     if (mobile && mobile.length !== 10) return setToast("Mobile number 10 digit ka daalo");
     if (whatsapp && !mobile) return setToast("WhatsApp ke liye mobile number daalo");
-    if (pay === "Udhaar" && (!name || !mobile)) return setToast("Udhaar ke liye naam aur mobile zaroori hai");
+    if (finalUdhaar > 0 && (!name || !mobile)) return setToast("Udhaar ke liye customer ka naam aur mobile zaroori hai");
 
     const id = Date.now(), date = new Date().toISOString();
     const items = cart.map(c => {
@@ -739,14 +848,17 @@ export default function App() {
     const old = db.customers.find(x => mobile ? x.mobile === mobile : name && !x.mobile && x.name.toLowerCase() === name.toLowerCase());
     const customer = (old || name || mobile) && {
       ...old,
-      ...(pay === "Udhaar" && !(old?.totalUdhaar > 0) && { udhaarSince: date, lastReminder: null }),
+      ...(finalUdhaar > 0 && !(old?.totalUdhaar > 0) && { udhaarSince: date, lastReminder: null }),
       id: old?.id || id, name: name || old?.name || mobile, mobile,
       totalPurchase: round((old?.totalPurchase || 0) + total),
-      totalUdhaar: round((old?.totalUdhaar || 0) + (pay === "Udhaar" ? total : 0)),
+      totalUdhaar: round((old?.totalUdhaar || 0) + finalUdhaar),
       visitCount: (old?.visitCount || 0) + 1, lastVisit: date,
     };
-    const sale = { id, date, customerId: customer?.id, customerName: customer?.name || "", customerMobile: mobile, items, grandTotal: total,
-      profit: round(sum(items, l => l.total - l.cost * l.quantity)), paymentType: pay };
+    const sale = {
+      id, date, customerId: customer?.id, customerName: customer?.name || "", customerMobile: mobile, items,
+      grandTotal: total, paidAmount: finalPaid, udhaarAmount: finalUdhaar,
+      profit: round(sum(items, l => l.total - l.cost * l.quantity)), paymentType: finalPayType,
+    };
     if (whatsapp) sendBill(sale);
     setDb({
       ...db,
@@ -754,7 +866,10 @@ export default function App() {
       sales: [sale, ...db.sales],
       customers: customer ? [customer, ...db.customers.filter(x => x.id !== customer.id)] : db.customers,
     });
-    setCart([]); setCust({ name: "", mobile: "" }); setPay("Cash"); go("home"); setToast(`Bill save ho gaya: ${rs(total)}`);
+    setCart([]); setCust({ name: "", mobile: "" }); setPay("Cash"); setPaidInput(""); setPaidEdited(false); go("home");
+    setToast(finalPaid > 0 && finalUdhaar > 0
+      ? `Bill save: ${rs(finalPaid)} ${finalPayType} + ${rs(finalUdhaar)} Udhaar ✅`
+      : `Bill save ho gaya: ${rs(total)}`);
   };
 
   const deleteItemConfirmed = (targetItem) => {
@@ -911,7 +1026,7 @@ export default function App() {
     </div>
   );
 
-  const Grid = ({ manage, onlyLow }) => {
+  const Grid = ({ manage, onlyLow, mode = "grid" }) => {
     const q = itemQuery.trim().toLowerCase();
     const list = db.items.filter(i => {
       if (onlyLow && i.stock > lowLimit) return false;
@@ -927,13 +1042,76 @@ export default function App() {
         {onlyLow ? "Koi low stock item nahi hai 🎉" : "Is search/category me koi item nahi mila."}
       </p>;
     }
+
+    const dragProps = (it) => manage ? {
+      "data-drag-item-id": it.id,
+      onPointerDown: (e) => startHoldDrag(e, it.id),
+      onPointerMove: checkHoldMove,
+      onPointerUp: cancelHoldTimer,
+      onPointerCancel: cancelHoldTimer,
+      onContextMenu: (e) => e.preventDefault(),
+      style: { touchAction: dragId === it.id ? "none" : "pan-y", userSelect: "none", WebkitUserSelect: "none" },
+    } : {};
+
+    const handleCardClick = (it) => {
+      if (suppressClickRef.current || dragId !== null) return;
+      add(it);
+      if (manage) go("sale");
+    };
+
+    if (mode === "list") {
+      return (
+        <div className="space-y-2">
+          {list.map(i => {
+            const isDragging = dragId === i.id;
+            return (
+              <div
+                key={i.id}
+                {...dragProps(i)}
+                className={"bg-white rounded-2xl border p-2.5 flex items-center gap-2.5 transition-all " + (isDragging ? "border-emerald-500 ring-2 ring-emerald-400 shadow-xl scale-[1.02] bg-emerald-50/40" : "border-slate-200/80 shadow-sm")}
+              >
+                <button onClick={() => handleCardClick(i)} className="flex-1 flex items-center gap-2.5 text-left min-w-0 cursor-pointer">
+                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-50 to-amber-50 flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
+                    {renderIcon(i, "text-2xl")}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-sm text-slate-900 truncate">{i.name_hindi}</div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {i.name !== i.name_hindi ? `${i.name} • ` : ""}{i.category || "Other"}
+                    </div>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="font-extrabold text-xs text-emerald-700 tabular-nums">{rs(i.price)}/{i.unit}</span>
+                      <span className={"text-[10px] font-bold rounded-full py-0.5 px-1.5 " + (i.stock < Math.max(5, lowLimit / 2) ? "bg-rose-100 text-rose-700" : i.stock <= lowLimit ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")}>
+                        {i.stock} {i.unit}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+                {manage && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button data-no-drag="true" onClick={() => open("stock", { item: i })} className="min-h-[34px] px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold cursor-pointer">{tx.addStock}</button>
+                    <button data-no-drag="true" onClick={() => open("scrap", { item: i })} className="min-h-[34px] px-2 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 text-[10px] font-bold cursor-pointer">{tx.scrap}</button>
+                    <button data-no-drag="true" onClick={() => open("edit", { item: i })} className="min-h-[34px] px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer">✏️</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
     return (
       <div className="grid grid-cols-3 gap-2.5">
         {list.map(i => {
-          const realIdx = db.items.findIndex(x => x.id === i.id);
+          const isDragging = dragId === i.id;
           return (
-            <div key={i.id} className="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col">
-              <button onClick={() => { if (reorderMode && manage) return; add(i); if (manage) go("sale"); }} className="flex-1 p-2 text-center active:bg-emerald-50 transition-colors cursor-pointer">
+            <div
+              key={i.id}
+              {...dragProps(i)}
+              className={"bg-white rounded-2xl border overflow-hidden flex flex-col transition-all " + (isDragging ? "border-emerald-500 ring-2 ring-emerald-400 shadow-xl scale-[1.04] bg-emerald-50/40" : "border-slate-200/80 shadow-sm hover:shadow-md")}
+            >
+              <button onClick={() => handleCardClick(i)} className="flex-1 p-2 text-center active:bg-emerald-50 transition-colors cursor-pointer">
                 <div className="w-12 h-12 mx-auto mb-1 rounded-xl bg-gradient-to-br from-emerald-50 to-amber-50 flex items-center justify-center overflow-hidden shadow-inner">
                   {renderIcon(i, "text-3xl")}
                 </div>
@@ -944,19 +1122,13 @@ export default function App() {
                   {i.stock} {i.unit}
                 </div>
               </button>
-              {manage && reorderMode && (
-                <div className="border-t border-slate-100 grid grid-cols-2 divide-x divide-slate-100 bg-slate-50">
-                  <button disabled={realIdx <= 0} onClick={() => moveItem(realIdx, -1)} className="min-h-[38px] text-sm font-bold text-slate-700 disabled:opacity-30 cursor-pointer">◀</button>
-                  <button disabled={realIdx >= db.items.length - 1} onClick={() => moveItem(realIdx, 1)} className="min-h-[38px] text-sm font-bold text-slate-700 disabled:opacity-30 cursor-pointer">▶</button>
-                </div>
-              )}
-              {manage && !reorderMode && (
+              {manage && (
                 <div className="border-t border-slate-100">
                   <div className="grid grid-cols-2 divide-x divide-slate-100">
-                    <button onClick={() => open("stock", { item: i })} className="min-h-[34px] bg-emerald-50/80 hover:bg-emerald-100/80 text-emerald-800 text-[10px] font-bold cursor-pointer">{tx.addStock}</button>
-                    <button onClick={() => open("scrap", { item: i })} className="min-h-[34px] bg-orange-50/80 hover:bg-orange-100/80 text-orange-700 text-[10px] font-bold cursor-pointer">{tx.scrap}</button>
+                    <button data-no-drag="true" onClick={() => open("stock", { item: i })} className="min-h-[34px] bg-emerald-50/80 hover:bg-emerald-100/80 text-emerald-800 text-[10px] font-bold cursor-pointer">{tx.addStock}</button>
+                    <button data-no-drag="true" onClick={() => open("scrap", { item: i })} className="min-h-[34px] bg-orange-50/80 hover:bg-orange-100/80 text-orange-700 text-[10px] font-bold cursor-pointer">{tx.scrap}</button>
                   </div>
-                  <button onClick={() => open("edit", { item: i })} className="w-full min-h-[32px] border-t border-slate-100 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[10px] font-bold cursor-pointer">✏️ {tx.editItem}</button>
+                  <button data-no-drag="true" onClick={() => open("edit", { item: i })} className="w-full min-h-[32px] border-t border-slate-100 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[10px] font-bold cursor-pointer">✏️ {tx.editItem}</button>
                 </div>
               )}
             </div>
@@ -966,39 +1138,50 @@ export default function App() {
     );
   };
 
-  const SaleRow = ({ s, detail }) => (
-    <div className={box + " hover:border-emerald-200 transition-colors"}>
-      <div className="flex justify-between items-start gap-2">
-        <div className="min-w-0">
-          <div className="text-sm font-bold text-slate-800 truncate">{s.customerName || tx.walkIn}</div>
-          {detail && <div className="text-[11px] text-slate-400 font-medium">{nice(s.date)}</div>}
+  const SaleRow = ({ s, detail }) => {
+    const sUdhaar = getSaleUdhaar(s);
+    const sPaid = getSalePaid(s);
+    const isPartial = sPaid > 0 && sUdhaar > 0;
+    return (
+      <div className={box + " hover:border-emerald-200 transition-colors"}>
+        <div className="flex justify-between items-start gap-2">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-slate-800 truncate">{s.customerName || tx.walkIn}</div>
+            {detail && <div className="text-[11px] text-slate-400 font-medium">{nice(s.date)}</div>}
+          </div>
+          <span className="text-base font-extrabold text-slate-900 tabular-nums shrink-0">{rs(s.grandTotal)}</span>
         </div>
-        <span className="text-base font-extrabold text-slate-900 tabular-nums shrink-0">{rs(s.grandTotal)}</span>
+        {detail && <div className="text-slate-600 text-xs mt-1.5 bg-slate-50 rounded-xl px-2.5 py-1.5 leading-relaxed">{s.items.map(l => `${qtyText(l)} ${l.name} (${rs(l.total)})`).join(", ")}</div>}
+        {isPartial && (
+          <div className="mt-1.5 text-[11px] font-bold bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 text-amber-800 flex justify-between">
+            <span>Diya ({s.paymentType}): {rs(sPaid)}</span>
+            <span className="text-orange-700">Udhaar: {rs(sUdhaar)}</span>
+          </div>
+        )}
+        <div className="flex justify-between items-center gap-2 mt-2 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <span className={"text-[11px] font-bold px-2 py-0.5 rounded-full " + (isPartial ? "bg-amber-100 text-amber-800" : s.paymentType === "Udhaar" ? "bg-orange-100 text-orange-700" : s.paymentType === "UPI" ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700")}>
+              {isPartial ? `${s.paymentType} + Udhaar` : s.paymentType}
+            </span>
+            <select
+              aria-label="Edit payment status"
+              value={s.paymentType}
+              onChange={e => changeBillStatus(s.id, e.target.value)}
+              className="text-[11px] font-bold bg-slate-100 border border-slate-200 rounded-lg px-1.5 py-1 text-slate-700 cursor-pointer"
+            >
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="Udhaar">Udhaar</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {s.customerMobile && <button onClick={() => sendBill(s)} className="min-h-[34px] px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[11px] font-bold text-emerald-700 cursor-pointer">📲 Bill</button>}
+            <button onClick={() => open("cancelSale", { sale: s })} className="min-h-[34px] px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-600 cursor-pointer">✕ {tx.cancelBill}</button>
+          </div>
+        </div>
       </div>
-      {detail && <div className="text-slate-600 text-xs mt-1.5 bg-slate-50 rounded-xl px-2.5 py-1.5 leading-relaxed">{s.items.map(l => `${qtyText(l)} ${l.name} (${rs(l.total)})`).join(", ")}</div>}
-      <div className="flex justify-between items-center gap-2 mt-2 flex-wrap">
-        <div className="flex items-center gap-1.5">
-          <span className={"text-[11px] font-bold px-2 py-0.5 rounded-full " + (s.paymentType === "Udhaar" ? "bg-orange-100 text-orange-700" : s.paymentType === "UPI" ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700")}>
-            {s.paymentType}
-          </span>
-          <select
-            aria-label="Edit payment status"
-            value={s.paymentType}
-            onChange={e => changeBillStatus(s.id, e.target.value)}
-            className="text-[11px] font-bold bg-slate-100 border border-slate-200 rounded-lg px-1.5 py-1 text-slate-700 cursor-pointer"
-          >
-            <option value="Cash">Cash</option>
-            <option value="UPI">UPI</option>
-            <option value="Udhaar">Udhaar</option>
-          </select>
-        </div>
-        <div className="flex items-center gap-1.5">
-          {s.customerMobile && <button onClick={() => sendBill(s)} className="min-h-[34px] px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[11px] font-bold text-emerald-700 cursor-pointer">📲 Bill</button>}
-          <button onClick={() => open("cancelSale", { sale: s })} className="min-h-[34px] px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-600 cursor-pointer">✕ {tx.cancelBill}</button>
-        </div>
-      </div>
-    </div>
-  );
+    );
+  };
 
   const Stat = ({ label, value, sub, warn, icon }) => (
     <div className={box + " relative overflow-hidden " + (warn ? "border-l-4 border-l-orange-500" : "border-l-4 border-l-emerald-500")}>
@@ -1059,25 +1242,28 @@ export default function App() {
         <button onClick={() => go("restock")} className={green + " !min-h-[44px] text-xs px-1.5"}>📥 {tx.restockBtn}</button>
         <button onClick={() => go("dead")} className={btn + " !min-h-[44px] text-xs px-1.5 bg-white border border-orange-300 text-orange-700"}>🗑️ {tx.deadStockBtn}</button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button onClick={() => setReorderMode(r => !r)} className={chip + " !min-h-[42px] " + (reorderMode ? "bg-indigo-600 text-white" : "bg-white border border-slate-200 text-slate-700")}>
-          ↕️ {reorderMode ? tx.reorderOn : tx.reorderOff}
-        </button>
-        <button onClick={() => setLowOnly(l => !l)} className={chip + " !min-h-[42px] " + (lowOnly ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-slate-700")}>
-          ⚠️ {lowOnly ? tx.showAll : `${tx.lowOnly} (${low})`}
+      <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 gap-1 bg-slate-200/80 p-1 rounded-xl flex-1">
+          <button onClick={() => setViewMode("grid")} className={chip + " !min-h-[36px] " + (viewMode === "grid" ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600")}>▦ {tx.gridView}</button>
+          <button onClick={() => setViewMode("list")} className={chip + " !min-h-[36px] " + (viewMode === "list" ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600")}>☰ {tx.listView}</button>
+        </div>
+        <button onClick={() => setLowOnly(l => !l)} className={chip + " !min-h-[44px] shrink-0 " + (lowOnly ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-slate-700")}>
+          ⚠️ {lowOnly ? tx.showAll : `Low (${low})`}
         </button>
       </div>
       {ItemFilterBar()}
-      {reorderMode && <div className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 font-semibold">◀ / ▶ dabakar items ko apne hisab se order me rakhein.</div>}
-      {Grid({ manage: true, onlyLow: lowOnly })}
+      <div className="text-[11px] text-slate-500 bg-slate-100/90 border border-slate-200/80 rounded-xl px-3 py-1.5 font-medium">
+        👆 {tx.holdToReorder}
+      </div>
+      {Grid({ manage: true, onlyLow: lowOnly, mode: viewMode })}
     </>,
 
     sale: () => <>
       {ItemFilterBar()}
-      <div className="max-h-[38vh] overflow-y-auto pr-0.5">{Grid({})}</div>
+      <div className="max-h-[38vh] overflow-y-auto pr-0.5">{Grid({ mode: "grid" })}</div>
       <div className="flex items-center justify-between pt-1">
         <h2 className="text-base font-extrabold text-slate-800">{tx.bill} ({cart.length} item)</h2>
-        {cart.length > 0 && <button onClick={() => setCart([])} className="text-xs font-bold text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer">{tx.clearAll}</button>}
+        {cart.length > 0 && <button onClick={() => { setCart([]); setPaidInput(""); setPaidEdited(false); }} className="text-xs font-bold text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer">{tx.clearAll}</button>}
       </div>
       {!cart.length && <p className={box + " text-center text-sm text-slate-500 py-5"}>{tx.emptyCart}</p>}
       {cart.map(c => {
@@ -1091,7 +1277,7 @@ export default function App() {
                 <span className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center overflow-hidden">{renderIcon(it, "text-lg")}</span>
                 {it.name_hindi}
               </span>
-              <button aria-label="Hatao" onClick={() => setCart(cart.filter(x => x.id !== c.id))} className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 font-bold cursor-pointer">✕</button>
+              <button aria-label="Hatao" onClick={() => { setCart(cart.filter(x => x.id !== c.id)); setPaidEdited(false); }} className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 font-bold cursor-pointer">✕</button>
             </div>
             <div className="flex items-center gap-2">
               <button onClick={() => edit(c.id, "qty", Math.max(step, round(+c.qty - step)))} className={btn + " w-12 bg-slate-100 text-slate-800"}>−</button>
@@ -1114,16 +1300,51 @@ export default function App() {
       </div>
       <div className="grid grid-cols-3 gap-2">
         {["Cash", "UPI", "Udhaar"].map(p => (
-          <button key={p} onClick={() => setPay(p)} className={btn + " text-sm " + (pay === p ? " bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/20" : " bg-white border-2 border-slate-200 text-slate-700")}>
+          <button key={p} onClick={() => { setPay(p); setPaidEdited(false); setPaidInput(p === "Udhaar" ? "0" : (total > 0 ? String(total) : "")); }} className={btn + " text-sm " + (pay === p ? " bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/20" : " bg-white border-2 border-slate-200 text-slate-700")}>
             {p === "UPI" && qrIcon}{p}
           </button>
         ))}
       </div>
+
+      {cart.length > 0 && (pay === "Cash" || pay === "UPI") && (
+        <div className={box + " space-y-2 border-emerald-200 bg-gradient-to-br from-white to-emerald-50/40"}>
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-extrabold text-slate-700">{tx.paidNow} ({pay}) ₹</label>
+            {paidEdited && effectiveUdhaar > 0 && (
+              <button onClick={() => { setPaidInput(String(total)); setPaidEdited(false); }} className="text-[11px] font-bold text-emerald-700 underline cursor-pointer">Full {rs(total)}</button>
+            )}
+          </div>
+          <input
+            aria-label="Paid Amount"
+            inputMode="decimal"
+            className={field + " text-lg font-extrabold text-emerald-800"}
+            placeholder={String(total)}
+            value={paidInput}
+            onChange={e => {
+              const val = e.target.value.replace(/[^0-9.]/g, "");
+              setPaidInput(val);
+              setPaidEdited(true);
+            }}
+          />
+          {effectiveUdhaar > 0 ? (
+            <div className="rounded-xl bg-orange-50 border border-orange-200 px-3 py-2 flex items-center justify-between">
+              <span className="text-xs font-bold text-orange-800">📒 {tx.autoUdhaar}</span>
+              <span className="text-base font-extrabold text-orange-600 tabular-nums">{rs(effectiveUdhaar)}</span>
+            </div>
+          ) : (
+            <div className="text-xs font-bold text-emerald-700 flex items-center justify-between px-1">
+              <span>{tx.fullPaid}</span>
+              <span>Udhaar: ₹0</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {pay === "UPI" && (
         <div className={box + " flex items-center gap-3"}>
           {qr && <button aria-label="QR bada karo" onClick={() => setBigQr(true)} className="shrink-0 rounded-xl border border-slate-200 p-1 cursor-pointer"><img src={qr} alt="Dukaan ka UPI QR" className="w-24 h-24 object-contain rounded-lg" /></button>}
           <div className="flex-1 space-y-2">
-            <div className="font-bold text-sm text-slate-800">{qr ? `Scan karke ${rs(total)} do` : "Apna UPI QR ek baar lagao"}</div>
+            <div className="font-bold text-sm text-slate-800">{qr ? `Scan karke ${rs(effectivePaid)} do` : "Apna UPI QR ek baar lagao"}</div>
             <label className={btn + " !min-h-[40px] text-xs flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"}>
               {qr ? "QR Badlo" : "📷 QR Photo Chuno"}
               <input type="file" accept="image/*" className="hidden" onChange={uploadQr} />
@@ -1132,7 +1353,9 @@ export default function App() {
         </div>
       )}
       <div className={box + " space-y-2"}>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{tx.custDetails}</div>
+        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          {tx.custDetails} {effectiveUdhaar > 0 && <span className="text-orange-600">(Udhaar ke liye zaroori)</span>}
+        </div>
         <input className={field} placeholder={tx.custName} value={cust.name} onChange={e => setCust({ ...cust, name: e.target.value })} />
         <input className={field} placeholder={tx.custMobile} inputMode="numeric" value={cust.mobile}
           onChange={e => {
@@ -1310,15 +1533,15 @@ export default function App() {
       const [rangeFrom, rangeTo] = getDateRange(repRange, repFrom, repTo);
       const rangeLabel = rangeFrom === rangeTo ? nice(rangeFrom) : `${nice(rangeFrom)} – ${nice(rangeTo)}`;
       const rangeSales = db.sales.filter(s => { const d = day(s.date); return d >= rangeFrom && d <= rangeTo; });
-      const matchesType = s => repType === "all" ? true : repType === "udhaar" ? s.paymentType === "Udhaar" : s.paymentType !== "Udhaar";
+      const matchesType = s => repType === "all" ? true : repType === "udhaar" ? getSaleUdhaar(s) > 0 : getSalePaid(s) > 0;
       const reportSales = rangeSales.filter(matchesType);
       const rangeDead = db.deadStock.filter(d => { const dd = day(d.date); return dd >= rangeFrom && dd <= rangeTo; });
       const rangeDeadLoss = sum(rangeDead, d => d.loss);
 
-      const udhaarTotal = sum(rangeSales.filter(s => s.paymentType === "Udhaar"), s => s.grandTotal);
-      const udhaarCount = rangeSales.filter(s => s.paymentType === "Udhaar").length;
-      const paidTotal = sum(rangeSales.filter(s => s.paymentType !== "Udhaar"), s => s.grandTotal);
-      const paidCount = rangeSales.filter(s => s.paymentType !== "Udhaar").length;
+      const udhaarTotal = sum(rangeSales, s => getSaleUdhaar(s));
+      const udhaarCount = rangeSales.filter(s => getSaleUdhaar(s) > 0).length;
+      const paidTotal = sum(rangeSales, s => getSalePaid(s));
+      const paidCount = rangeSales.filter(s => getSalePaid(s) > 0).length;
 
       const itemStatsMap = {};
       reportSales.forEach(s => {
@@ -1352,19 +1575,20 @@ export default function App() {
       const bestCust = bestCustomers[0] || null;
 
       const spanDays = Math.max(1, Math.round((fromDay(rangeTo) - fromDay(rangeFrom)) / 864e5) + 1);
+      const metricForSale = s => repType === "udhaar" ? getSaleUdhaar(s) : repType === "paid" ? getSalePaid(s) : s.grandTotal;
       const typeSalesAll = db.sales.filter(matchesType);
       let bars = [];
       if (spanDays === 1) {
         bars = [6, 5, 4, 3, 2, 1, 0].map(n => {
           const ds = shiftDay(rangeTo, -n);
           const dt = fromDay(ds);
-          return { key: ds, label: `${dt.getDate()}/${dt.getMonth() + 1}`, v: sum(typeSalesAll.filter(s => day(s.date) === ds), s => s.grandTotal), active: ds === rangeTo };
+          return { key: ds, label: `${dt.getDate()}/${dt.getMonth() + 1}`, v: sum(typeSalesAll.filter(s => day(s.date) === ds), metricForSale), active: ds === rangeTo };
         });
       } else if (spanDays <= 10) {
         bars = Array.from({ length: spanDays }, (_, i) => {
           const ds = shiftDay(rangeFrom, i);
           const dt = fromDay(ds);
-          return { key: ds, label: `${dt.getDate()}/${dt.getMonth() + 1}`, v: sum(reportSales.filter(s => day(s.date) === ds), s => s.grandTotal), active: false };
+          return { key: ds, label: `${dt.getDate()}/${dt.getMonth() + 1}`, v: sum(reportSales.filter(s => day(s.date) === ds), metricForSale), active: false };
         });
       } else {
         const step = Math.ceil(spanDays / 7);
@@ -1372,7 +1596,7 @@ export default function App() {
           const bStart = shiftDay(rangeFrom, i);
           const bEnd = shiftDay(rangeFrom, Math.min(spanDays - 1, i + step - 1));
           const dt = fromDay(bStart);
-          bars.push({ key: bStart, label: `${dt.getDate()}/${dt.getMonth() + 1}`, v: sum(reportSales.filter(s => { const sd = day(s.date); return sd >= bStart && sd <= bEnd; }), s => s.grandTotal), active: false });
+          bars.push({ key: bStart, label: `${dt.getDate()}/${dt.getMonth() + 1}`, v: sum(reportSales.filter(s => { const sd = day(s.date); return sd >= bStart && sd <= bEnd; }), metricForSale), active: false });
         }
       }
       const maxBar = Math.max(1, ...bars.map(w => w.v));
@@ -1444,7 +1668,7 @@ export default function App() {
 
         {repTab === "overview" && <>
           <div className="grid grid-cols-2 gap-2.5">
-            {Stat({ label: saleHeading, value: rs(sum(reportSales, s => s.grandTotal)), sub: `${reportSales.length} ${tx.billWord}`, warn: repType === "udhaar", icon: "🧾" })}
+            {Stat({ label: saleHeading, value: rs(sum(reportSales, metricForSale)), sub: `${reportSales.length} ${tx.billWord}`, warn: repType === "udhaar", icon: "🧾" })}
             {Stat({ label: "Total Profit", value: rs(sum(reportSales, s => s.profit)), sub: rangeLabel, icon: "📈" })}
             {Stat({ label: "Udhaar Sale", value: rs(udhaarTotal), sub: `${udhaarCount} ${tx.billWord}`, warn: true, icon: "📒" })}
             {Stat({ label: "Cash / UPI Sale", value: rs(paidTotal), sub: `${paidCount} ${tx.billWord}`, icon: "💵" })}
@@ -1866,7 +2090,7 @@ export default function App() {
         {bigQr && (
           <div className="fixed inset-0 z-40 bg-white flex flex-col items-center justify-center gap-4 p-4">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{shop.name}</div>
-            <div className="text-4xl font-extrabold text-emerald-700 tabular-nums">{rs(total)}</div>
+            <div className="text-4xl font-extrabold text-emerald-700 tabular-nums">{rs(effectivePaid)}</div>
             <img src={qr} alt="Dukaan ka UPI QR" className="w-full max-w-[380px] max-h-[60vh] object-contain rounded-2xl border border-slate-200 p-2 shadow-sm" />
             <button onClick={() => setBigQr(false)} className={green + " w-full max-w-[380px]"}>{tx.close}</button>
           </div>
