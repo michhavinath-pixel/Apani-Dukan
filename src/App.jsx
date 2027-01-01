@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { supabase, isCloudEnabled } from "./supabase.js";
 
 const DEFAULT_SHOP = {
   name: "Apni Dukaan - Chanda Nagar",
@@ -378,6 +379,145 @@ export default function App() {
     setInstallPrompt(null);
   };
 
+  // Step 3: Supabase Cloud Auth & Offline-First Auto-Sync state
+  const [cloudUser, setCloudUser] = useState(null);
+  const [cloudProfile, setCloudProfile] = useState(null);
+  const [cloudProfilesList, setCloudProfilesList] = useState([]);
+  const [cloudLoading, setCloudLoading] = useState(isCloudEnabled);
+  const [syncState, setSyncState] = useState("idle"); // idle | syncing | synced | error
+  const cloudReadyRef = useRef(false);
+  const syncTimerRef = useRef(null);
+
+  const mapCloudProfile = (p) => p ? ({
+    id: p.id,
+    email: p.email || "",
+    shopName: p.shop_name || "Apni Dukaan",
+    phone: p.phone || "",
+    role: p.role || "user",
+    plan: p.plan || "trial",
+    trialStart: p.trial_start,
+    paidUntil: p.paid_until,
+    active: p.active !== false,
+  }) : null;
+
+  const loadCloudBundle = async (user) => {
+    if (!supabase || !user) return;
+    setCloudLoading(true);
+    cloudReadyRef.current = false;
+    try {
+      const [{ data: prof }, { data: sdata }] = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        supabase.from("shop_data").select("*").eq("user_id", user.id).maybeSingle(),
+      ]);
+      const mapped = mapCloudProfile(prof || { id: user.id, email: user.email, shop_name: user.user_metadata?.shop_name || "Apni Dukaan", role: "user", plan: "trial", trial_start: new Date().toISOString(), active: true });
+      setCloudProfile(mapped);
+      setSessionId(user.id);
+
+      const hasCloudDb = sdata?.db && Array.isArray(sdata.db.items) && sdata.db.items.length > 0;
+      if (hasCloudDb) {
+        setDb({
+          items: sdata.db.items,
+          sales: Array.isArray(sdata.db.sales) ? sdata.db.sales : [],
+          customers: Array.isArray(sdata.db.customers) ? sdata.db.customers : [],
+          deadStock: Array.isArray(sdata.db.deadStock) ? sdata.db.deadStock : [],
+          udhaarPayments: Array.isArray(sdata.db.udhaarPayments) ? sdata.db.udhaarPayments : [],
+        });
+      } else {
+        setDb(loadForAccount(user.id));
+      }
+      if (sdata?.shop && typeof sdata.shop === "object" && sdata.shop.name) {
+        setShop({ ...DEFAULT_SHOP, ...sdata.shop });
+      } else {
+        setShop(loadShopForAccount(user.id, mapped.shopName));
+      }
+      if (typeof sdata?.qr === "string" && sdata.qr) {
+        setQr(sdata.qr);
+      } else {
+        setQr(loadQrForAccount(user.id));
+      }
+      setSyncState("synced");
+      setTimeout(() => { cloudReadyRef.current = true; }, 300);
+    } catch {
+      setSyncState("error");
+      cloudReadyRef.current = true;
+    } finally {
+      setCloudLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isCloudEnabled || !supabase) return;
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return;
+      const u = data?.session?.user || null;
+      setCloudUser(u);
+      if (u) loadCloudBundle(u);
+      else setCloudLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const u = session?.user || null;
+      setCloudUser(u);
+      if (u) {
+        loadCloudBundle(u);
+      } else {
+        setCloudProfile(null);
+        cloudReadyRef.current = false;
+        setCloudLoading(false);
+      }
+    });
+    return () => { alive = false; sub?.subscription?.unsubscribe(); };
+  }, []);
+
+  // Debounced auto-sync to Supabase whenever db, shop, or qr changes while online
+  useEffect(() => {
+    if (!isCloudEnabled || !supabase || !cloudUser || !cloudReadyRef.current || !isOnline) return;
+    clearTimeout(syncTimerRef.current);
+    setSyncState("syncing");
+    syncTimerRef.current = setTimeout(async () => {
+      try {
+        const { error } = await supabase.from("shop_data").upsert({
+          user_id: cloudUser.id,
+          shop,
+          db,
+          qr,
+          updated_at: new Date().toISOString(),
+        });
+        setSyncState(error ? "error" : "synced");
+      } catch {
+        setSyncState("error");
+      }
+    }, 1200);
+    return () => clearTimeout(syncTimerRef.current);
+  }, [db, shop, qr, isOnline, cloudUser]);
+
+  const refreshCloudProfiles = async () => {
+    if (!supabase || !cloudProfile || cloudProfile.role !== "admin") return;
+    const { data } = await supabase.from("profiles").select("*").order("created_at", { ascending: false });
+    if (Array.isArray(data)) setCloudProfilesList(data.map(mapCloudProfile));
+  };
+
+  useEffect(() => {
+    if (isCloudEnabled && tab === "admin" && cloudProfile?.role === "admin") {
+      refreshCloudProfiles();
+    }
+  }, [tab, cloudProfile]);
+
+  const handleCloudLogout = async () => {
+    if (isCloudEnabled && supabase) {
+      await supabase.auth.signOut();
+      setCloudUser(null);
+      setCloudProfile(null);
+      setModal(null);
+      setShowLogin(true);
+      setToast("Logout ho gaye ✅");
+    } else {
+      setModal(null);
+      setShowLogin(true);
+    }
+  };
+
+
   const [sessionId, setSessionId] = useState(loadSession);
   const [db, setDb] = useState(() => loadForAccount(loadSession()));
   const [shop, setShop] = useState(() => {
@@ -432,7 +572,7 @@ export default function App() {
   const [offerMsg, setOfferMsg] = useState(OFFER_TEMPLATES[0]);
 
   const tx = T[lang] || T.hinglish;
-  const currentAccount = accounts.find(a => a.id === sessionId) || null;
+  const currentAccount = isCloudEnabled ? cloudProfile : (accounts.find(a => a.id === sessionId) || null);
   const isAdmin = currentAccount?.role === "admin";
   const subStatus = getSubStatus(currentAccount);
 
@@ -676,10 +816,36 @@ export default function App() {
     reader.readAsText(file);
   };
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     const uid = loginForm.id.trim().toLowerCase();
     const pass = loginForm.pass.trim();
-    if (!uid || !pass) return setToast("User ID aur Password daalo");
+    if (!uid || !pass) return setToast(isCloudEnabled ? "Email aur Password daalo" : "User ID aur Password daalo");
+    if (isCloudEnabled && supabase) {
+      if (pass.length < 6) return setToast("Password kam se kam 6 characters ka daalo");
+      setCloudLoading(true);
+      try {
+        if (loginForm.mode === "register") {
+          const { data, error } = await supabase.auth.signUp({
+            email: uid,
+            password: pass,
+            options: { data: { shop_name: loginForm.shopName.trim() || "Apni Dukaan", phone: "" } },
+          });
+          if (error) return setToast(error.message);
+          if (data?.user) {
+            setShowLogin(false);
+            setToast("Account ban gaya! 7 Din Free Trial start 🎉");
+          }
+        } else {
+          const { error } = await supabase.auth.signInWithPassword({ email: uid, password: pass });
+          if (error) return setToast("Email ya Password galat hai");
+          setShowLogin(false);
+          setToast("Cloud Login Successful ✅");
+        }
+      } finally {
+        setCloudLoading(false);
+      }
+      return;
+    }
     if (loginForm.mode === "register") {
       if (accounts.some(a => a.id.toLowerCase() === uid)) return setToast("Ye User ID pehle se hai");
       const acc = {
@@ -708,6 +874,9 @@ export default function App() {
   };
 
   const activateProCode = () => {
+    if (isCloudEnabled) {
+      return setToast("Cloud plan WhatsApp payment ke baad Admin activate karega");
+    }
     const code = activationCode.trim().toUpperCase();
     if (code === "PRO499" || code === "APNI499") {
       setAccounts(accounts.map(a => a.id === sessionId ? { ...a, plan: "paid", paidUntil: addDaysIso(30), active: true } : a));
@@ -1918,7 +2087,21 @@ export default function App() {
         setNewAcc({ id: "", pass: "", shopName: "", phone: "" });
         setToast(`User "${id}" ban gaya (7 Din Free Trial) ✅`);
       };
-      const updateAcc = (id, patch) => setAccounts(accounts.map(a => a.id === id ? { ...a, ...patch } : a));
+      const updateAcc = async (id, patch) => {
+        if (isCloudEnabled && supabase) {
+          const dbPatch = {};
+          if ("plan" in patch) dbPatch.plan = patch.plan;
+          if ("trialStart" in patch) dbPatch.trial_start = patch.trialStart;
+          if ("paidUntil" in patch) dbPatch.paid_until = patch.paidUntil;
+          if ("active" in patch) dbPatch.active = patch.active;
+          const { error } = await supabase.from("profiles").update(dbPatch).eq("id", id);
+          if (error) return setToast("Update fail: " + error.message);
+          await refreshCloudProfiles();
+          return setToast("Cloud user plan update ho gaya ✅");
+        }
+        setAccounts(accounts.map(a => a.id === id ? { ...a, ...patch } : a));
+      };
+      const visibleAccounts = isCloudEnabled ? cloudProfilesList : accounts;
       const shareCreds = a => {
         const text = `Namaste ${a.shopName} ji!\nAapka Apni Dukaan Login:\nUser ID: ${a.id}\nPassword: ${a.pass}\nPlan: 7 Din Free Trial, fir ₹499/month.\nSupport: ${shop.supportPhone}`;
         const url = a.phone ? `https://wa.me/91${a.phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -1936,14 +2119,14 @@ export default function App() {
           <b className="text-sm text-slate-800">+ Naya Dukandar Account Banayein</b>
           <input className={field} placeholder="Shop Name" value={newAcc.shopName} onChange={e => setNewAcc({ ...newAcc, shopName: e.target.value })} />
           <div className="grid grid-cols-2 gap-2">
-            <input className={field} placeholder="User ID" value={newAcc.id} onChange={e => setNewAcc({ ...newAcc, id: e.target.value })} />
+            <input className={field} placeholder={isCloudEnabled ? "Email Address (e.g. shop@gmail.com)" : "User ID"} value={newAcc.id} onChange={e => setNewAcc({ ...newAcc, id: e.target.value })} />
             <input className={field} placeholder="Password" value={newAcc.pass} onChange={e => setNewAcc({ ...newAcc, pass: e.target.value })} />
           </div>
           <input className={field} inputMode="numeric" placeholder="WhatsApp Mobile (optional)" value={newAcc.phone} onChange={e => setNewAcc({ ...newAcc, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
           <button onClick={addUser} className={green + " w-full"}>Create User (7 Din Free)</button>
         </div>
         <div className="space-y-2">
-          {accounts.map(a => {
+          {visibleAccounts.map(a => {
             const st = getSubStatus(a);
             return (
               <div key={a.id} className={box + " space-y-2"}>
@@ -1972,6 +2155,18 @@ export default function App() {
       </>;
     },
   };
+
+  if (cloudLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-emerald-700 to-teal-900 flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl p-6 w-full max-w-[340px] text-center space-y-2 shadow-2xl">
+          <div className="text-4xl animate-bounce">🏪</div>
+          <div className="text-base font-extrabold text-slate-900">Apni Dukaan</div>
+          <div className="text-xs text-slate-500">Cloud data load ho raha hai...</div>
+        </div>
+      </div>
+    );
+  }
 
   if (currentAccount && !subStatus.ok && !showLogin) {
     const waSupport = `https://wa.me/91${shop.supportPhone || "9876543210"}?text=${encodeURIComponent(`Namaste, mera Apni Dukaan trial khatam ho gaya hai. User ID: ${currentAccount.id}. ₹499 plan activate karwana hai.`)}`;
@@ -2046,9 +2241,13 @@ export default function App() {
               <span className="text-[10px] font-bold bg-black/20 px-2 py-0.5 rounded-full text-emerald-50">
                 {subStatus.mode === "paid" ? `⭐ ${subStatus.label}` : subStatus.mode === "admin" ? "🛠️ Admin" : `⏳ ${subStatus.label} / ₹499`}
               </span>
-                            {!isOnline && (
+                            {!isOnline ? (
                 <span className="text-[10px] font-bold bg-amber-400 text-slate-900 px-2 py-0.5 rounded-full">
                   Offline Mode
+                </span>
+              ) : isCloudEnabled && (
+                <span className={"text-[10px] font-bold px-2 py-0.5 rounded-full " + (syncState === "syncing" ? "bg-sky-300 text-slate-900" : syncState === "error" ? "bg-rose-400 text-white" : "bg-emerald-900/50 text-emerald-100")}>
+                  {syncState === "syncing" ? "🔄 Syncing" : syncState === "error" ? "⚠️ Sync Retry" : "☁️ Cloud Synced"}
                 </span>
               )}
               {installPrompt && (
@@ -2121,7 +2320,7 @@ export default function App() {
                     <div className="text-xs font-extrabold text-emerald-900">User: {currentAccount.id} • {subStatus.label}</div>
                     <div className="text-[11px] text-emerald-700">Plan: 7 Din Free, fir ₹499/month</div>
                   </div>
-                  <button onClick={() => { setModal(null); setShowLogin(true); }} className="text-xs font-bold bg-white border border-emerald-300 px-2.5 py-1.5 rounded-xl text-emerald-800 cursor-pointer">Switch / Login</button>
+                  <button onClick={handleCloudLogout} className="text-xs font-bold bg-white border border-emerald-300 px-2.5 py-1.5 rounded-xl text-emerald-800 cursor-pointer">{isCloudEnabled ? "Logout" : "Switch / Login"}</button>
                 </div>
                 <label className="block text-[11px] font-bold text-slate-500">Dukaan ka Naam (Header)
                   <input className={field + " mt-1"} value={form.shopName || ""} onChange={e => setForm({ ...form, shopName: e.target.value })} />
