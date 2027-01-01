@@ -379,6 +379,60 @@ export default function App() {
     setInstallPrompt(null);
   };
 
+
+  const [sessionId, setSessionId] = useState(loadSession);
+  const [db, setDb] = useState(() => loadForAccount(loadSession()));
+  const [shop, setShop] = useState(() => {
+    const sid = loadSession();
+    const acc = loadAccounts().find(a => a.id === sid);
+    return loadShopForAccount(sid, acc?.shopName);
+  });
+  const [qr, setQr] = useState(() => loadQrForAccount(loadSession()));
+  const [lang, setLang] = useState(() => { try { return localStorage.getItem("ds_lang") || "hinglish"; } catch { return "hinglish"; } });
+  const [showLogin, setShowLogin] = useState(false);
+  const [loginForm, setLoginForm] = useState({ id: "", pass: "", shopName: "", mode: "login" });
+  const [activationCode, setActivationCode] = useState("");
+  const [newAcc, setNewAcc] = useState({ id: "", pass: "", shopName: "", phone: "" });
+
+  const [tab, setTab] = useState("home");
+  const [cart, setCart] = useState([]);
+  const [cust, setCust] = useState({ name: "", mobile: "" });
+  const [pay, setPay] = useState("Cash");
+  const [paidInput, setPaidInput] = useState("");
+  const [paidEdited, setPaidEdited] = useState(false);
+  const [toast, setToast] = useState("");
+  const [modal, setModal] = useState(null);
+  const [form, setForm] = useState({});
+  const [query, setQuery] = useState("");
+  const [itemQuery, setItemQuery] = useState("");
+  const [itemCat, setItemCat] = useState("All");
+  const [openId, setOpenId] = useState(null);
+  const [refill, setRefill] = useState({});
+  const [bigQr, setBigQr] = useState(false);
+  const [freq, setFreq] = useState(() => { try { return localStorage.getItem("ds_remindDays") || "7"; } catch { return "7"; } });
+  const [sortBy, setSortBy] = useState("kharid");
+
+  const [viewMode, setViewMode] = useState(() => { try { return localStorage.getItem("ds_viewMode") || "grid"; } catch { return "grid"; } });
+  const [lowOnly, setLowOnly] = useState(false);
+
+  // Tap-and-Hold Drag-to-Reorder state
+  const [dragId, setDragId] = useState(null);
+  const holdTimerRef = useRef(null);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+  const dragMovedRef = useRef(false);
+  const suppressClickRef = useRef(false);
+
+  const [repRange, setRepRange] = useState("month");
+  const [repFrom, setRepFrom] = useState(() => day(new Date()));
+  const [repTo, setRepTo] = useState(() => day(new Date()));
+  const [repType, setRepType] = useState("all");
+  const [repTab, setRepTab] = useState("overview");
+  const [filterItemId, setFilterItemId] = useState("");
+  const [filterCustId, setFilterCustId] = useState("");
+
+  const [offerDays, setOfferDays] = useState(15);
+  const [offerMsg, setOfferMsg] = useState(OFFER_TEMPLATES[0]);
+
   // Step 3: Supabase Cloud Auth & Offline-First Auto-Sync state
   const [cloudUser, setCloudUser] = useState(null);
   const [cloudProfile, setCloudProfile] = useState(null);
@@ -454,6 +508,8 @@ export default function App() {
       setCloudUser(u);
       if (u) loadCloudBundle(u);
       else setCloudLoading(false);
+    }).catch(() => {
+      if (alive) setCloudLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session?.user || null;
@@ -517,59 +573,6 @@ export default function App() {
     }
   };
 
-
-  const [sessionId, setSessionId] = useState(loadSession);
-  const [db, setDb] = useState(() => loadForAccount(loadSession()));
-  const [shop, setShop] = useState(() => {
-    const sid = loadSession();
-    const acc = loadAccounts().find(a => a.id === sid);
-    return loadShopForAccount(sid, acc?.shopName);
-  });
-  const [qr, setQr] = useState(() => loadQrForAccount(loadSession()));
-  const [lang, setLang] = useState(() => { try { return localStorage.getItem("ds_lang") || "hinglish"; } catch { return "hinglish"; } });
-  const [showLogin, setShowLogin] = useState(false);
-  const [loginForm, setLoginForm] = useState({ id: "", pass: "", shopName: "", mode: "login" });
-  const [activationCode, setActivationCode] = useState("");
-  const [newAcc, setNewAcc] = useState({ id: "", pass: "", shopName: "", phone: "" });
-
-  const [tab, setTab] = useState("home");
-  const [cart, setCart] = useState([]);
-  const [cust, setCust] = useState({ name: "", mobile: "" });
-  const [pay, setPay] = useState("Cash");
-  const [paidInput, setPaidInput] = useState("");
-  const [paidEdited, setPaidEdited] = useState(false);
-  const [toast, setToast] = useState("");
-  const [modal, setModal] = useState(null);
-  const [form, setForm] = useState({});
-  const [query, setQuery] = useState("");
-  const [itemQuery, setItemQuery] = useState("");
-  const [itemCat, setItemCat] = useState("All");
-  const [openId, setOpenId] = useState(null);
-  const [refill, setRefill] = useState({});
-  const [bigQr, setBigQr] = useState(false);
-  const [freq, setFreq] = useState(() => { try { return localStorage.getItem("ds_remindDays") || "7"; } catch { return "7"; } });
-  const [sortBy, setSortBy] = useState("kharid");
-
-  const [viewMode, setViewMode] = useState(() => { try { return localStorage.getItem("ds_viewMode") || "grid"; } catch { return "grid"; } });
-  const [lowOnly, setLowOnly] = useState(false);
-
-  // Tap-and-Hold Drag-to-Reorder state
-  const [dragId, setDragId] = useState(null);
-  const holdTimerRef = useRef(null);
-  const dragStartRef = useRef({ x: 0, y: 0 });
-  const dragMovedRef = useRef(false);
-  const suppressClickRef = useRef(false);
-
-  const [repRange, setRepRange] = useState("month");
-  const [repFrom, setRepFrom] = useState(() => day(new Date()));
-  const [repTo, setRepTo] = useState(() => day(new Date()));
-  const [repType, setRepType] = useState("all");
-  const [repTab, setRepTab] = useState("overview");
-  const [filterItemId, setFilterItemId] = useState("");
-  const [filterCustId, setFilterCustId] = useState("");
-
-  const [offerDays, setOfferDays] = useState(15);
-  const [offerMsg, setOfferMsg] = useState(OFFER_TEMPLATES[0]);
 
   const tx = T[lang] || T.hinglish;
   const currentAccount = isCloudEnabled ? cloudProfile : (accounts.find(a => a.id === sessionId) || null);
@@ -2204,7 +2207,7 @@ export default function App() {
           {loginForm.mode === "register" && (
             <input className={field} placeholder="Aapki Dukaan ka Naam" value={loginForm.shopName} onChange={e => setLoginForm({ ...loginForm, shopName: e.target.value })} />
           )}
-          <input className={field} placeholder="User ID" value={loginForm.id} onChange={e => setLoginForm({ ...loginForm, id: e.target.value })} />
+          <input className={field} placeholder={isCloudEnabled ? "Email Address (e.g. dukan@gmail.com)" : "User ID"} value={loginForm.id} onChange={e => setLoginForm({ ...loginForm, id: e.target.value })} />
           <input type="password" className={field} placeholder="Password" value={loginForm.pass} onChange={e => setLoginForm({ ...loginForm, pass: e.target.value })} />
           <button onClick={handleLogin} className={green + " w-full"}>{loginForm.mode === "register" ? "7 Din Free Start Karein" : "Login Karein"}</button>
           <div className="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-600 space-y-0.5">
